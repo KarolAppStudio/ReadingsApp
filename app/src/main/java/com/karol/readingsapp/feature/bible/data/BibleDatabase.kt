@@ -1,6 +1,7 @@
 package com.karol.readingsapp.feature.bible.data
 
 import android.content.Context
+import android.util.Log
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -19,26 +20,56 @@ abstract class BibleDatabase : RoomDatabase() {
         private var INSTANCE: BibleDatabase? = null
 
         fun getDatabase(context: Context): BibleDatabase = INSTANCE ?: synchronized(this) {
-            val instance = Room.databaseBuilder(
+            val instance = try {
+                val db = buildDatabase(context, useAsset = true)
+                db.openHelper.writableDatabase
+                db
+            } catch (e: Exception) {
+                Log.e("BibleDatabase", "Asset database corrupt or invalid, building clean database", e)
+                context.deleteDatabase("bibles.db")
+                val db = buildDatabase(context, useAsset = false)
+                db.openHelper.writableDatabase
+                db
+            }
+            INSTANCE = instance
+            instance
+        }
+
+        private fun buildDatabase(context: Context, useAsset: Boolean): BibleDatabase {
+            val builder = Room.databaseBuilder(
                 context.applicationContext,
                 BibleDatabase::class.java,
                 "bibles.db",
             )
-                .createFromAsset("bibles.db")
+            if (useAsset) {
+                try {
+                    context.assets.open("bibles.db").use { input ->
+                        val header = ByteArray(16)
+                        val read = input.read(header)
+                        val expected = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+                        if ((read == 16) && header.contentEquals(expected)) {
+                            builder.createFromAsset("bibles.db")
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+
+            return builder
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .addCallback(
                     object : Callback() {
+                        override fun onCreate(db: SupportSQLiteDatabase) {
+                            super.onCreate(db)
+                            validateDatabase(db)
+                        }
+
                         override fun onOpen(db: SupportSQLiteDatabase) {
                             super.onOpen(db)
-                            // Move validation to a background thread if it's too slow,
-                            // or only run it once after installation/update.
                             validateDatabase(db)
                         }
                     },
                 ).build()
-            INSTANCE = instance
-            instance
         }
 
         private fun validateDatabase(db: SupportSQLiteDatabase) {

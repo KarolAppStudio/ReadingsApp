@@ -20,12 +20,41 @@ abstract class ReadingPlanDatabase : RoomDatabase() {
         private var INSTANCE: ReadingPlanDatabase? = null
 
         fun getDatabase(context: Context): ReadingPlanDatabase = INSTANCE ?: synchronized(this) {
-            val instance = Room.databaseBuilder(
+            val instance = try {
+                val db = buildDatabase(context, useAsset = true)
+                db.openHelper.writableDatabase
+                db
+            } catch (e: Exception) {
+                Log.e("ReadingPlanDatabase", "Asset database corrupt or invalid, building clean database", e)
+                context.deleteDatabase("readingplan.db")
+                val db = buildDatabase(context, useAsset = false)
+                db.openHelper.writableDatabase
+                db
+            }
+            INSTANCE = instance
+            instance
+        }
+
+        private fun buildDatabase(context: Context, useAsset: Boolean): ReadingPlanDatabase {
+            val builder = Room.databaseBuilder(
                 context.applicationContext,
                 ReadingPlanDatabase::class.java,
                 "readingplan.db",
             )
-                .createFromAsset("readingplan.db")
+            if (useAsset) {
+                try {
+                    context.assets.open("readingplan.db").use { input ->
+                        val header = ByteArray(16)
+                        val read = input.read(header)
+                        val expected = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+                        if ((read == 16) && header.contentEquals(expected)) {
+                            builder.createFromAsset("readingplan.db")
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+
+            return builder
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .addCallback(
@@ -37,8 +66,6 @@ abstract class ReadingPlanDatabase : RoomDatabase() {
                     },
                 )
                 .build()
-            INSTANCE = instance
-            instance
         }
 
         private fun validateDatabase(db: SupportSQLiteDatabase) {

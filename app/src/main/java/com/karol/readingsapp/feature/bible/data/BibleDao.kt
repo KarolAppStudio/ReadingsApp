@@ -36,7 +36,7 @@ interface BibleDao {
     @Query("SELECT MAX(verse) FROM verses WHERE book_id = :bookId AND chapter = :chapter")
     suspend fun getVerseCount(bookId: Int, chapter: Int): Int
 
-    @Query("SELECT COUNT(*) FROM verses WHERE translation_code = :translationCode OR LOWER(translation_code) = LOWER(:translationCode) OR (SELECT COUNT(DISTINCT translation_code) FROM verses) = 1")
+    @Query("SELECT COUNT(*) FROM verses WHERE translation_code = :translationCode OR translation_code = UPPER(:translationCode) OR (SELECT COUNT(DISTINCT translation_code) FROM verses) = 1")
     suspend fun getTotalVerseCount(translationCode: String): Int
 
     @Query(
@@ -46,7 +46,8 @@ interface BibleDao {
                translation_code AS translationCode
         FROM verses
         WHERE book_id = :bookId AND chapter IN (:chapters)
-          AND (translation_code = :translationCode OR LOWER(translation_code) = LOWER(:translationCode) OR (SELECT COUNT(DISTINCT translation_code) FROM verses) = 1)
+          AND (translation_code = :translationCode OR translation_code = UPPER(:translationCode) OR (SELECT COUNT(DISTINCT translation_code) FROM verses) = 1)
+        ORDER BY verse ASC
         """,
     )
     suspend fun getVersesForReading(
@@ -65,7 +66,7 @@ interface BibleDao {
                translation_code AS translationCode
         FROM verses
         WHERE book_id = :bookId AND chapter = :chapter
-          AND (translation_code = :translationCode OR LOWER(translation_code) = LOWER(:translationCode) OR (SELECT COUNT(DISTINCT translation_code) FROM verses) = 1)
+          AND (translation_code = :translationCode OR translation_code = UPPER(:translationCode) OR (SELECT COUNT(DISTINCT translation_code) FROM verses) = 1)
         ORDER BY verse ASC
         """,
     )

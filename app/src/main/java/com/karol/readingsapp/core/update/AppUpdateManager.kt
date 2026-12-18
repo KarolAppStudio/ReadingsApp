@@ -6,8 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
-import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -26,6 +26,7 @@ class AppUpdateManager(private val context: Context) {
 
     private val tagReleaseUrl = "https://api.github.com/repos/KarolAppStudio/ReadingsApp/releases/tags/ReadingsApp"
     private val latestReleaseUrl = "https://api.github.com/repos/KarolAppStudio/ReadingsApp/releases/latest"
+    private val directReleaseDownloadUrl = "https://github.com/KarolAppStudio/ReadingsApp/releases/download/ReadingsApp/ReadingsApp.apk"
     private val allowedHosts = setOf("github.com", "api.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com")
     private val maxApkSizeBytes = 150 * 1024 * 1024L // 150 MB
 
@@ -41,6 +42,8 @@ class AppUpdateManager(private val context: Context) {
             val primaryUrl = URL(tagReleaseUrl)
             var connection = primaryUrl.openConnection() as HttpURLConnection
             connection.requestMethod = "GET"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
             connection.setRequestProperty("Accept", "application/vnd.github.v3+json")
             connection.setRequestProperty("User-Agent", "ReadingsApp")
 
@@ -48,6 +51,8 @@ class AppUpdateManager(private val context: Context) {
                 val fallbackUrl = URL(latestReleaseUrl)
                 connection = fallbackUrl.openConnection() as HttpURLConnection
                 connection.requestMethod = "GET"
+                connection.connectTimeout = 15000
+                connection.readTimeout = 15000
                 connection.setRequestProperty("Accept", "application/vnd.github.v3+json")
                 connection.setRequestProperty("User-Agent", "ReadingsApp")
             }
@@ -77,8 +82,9 @@ class AppUpdateManager(private val context: Context) {
                     }
                 }
 
-                if ((downloadUrl != null) && isHostAllowed(downloadUrl) && isNewerThanCurrent(tagName, publishedAt)) {
-                    UpdateResult.NewUpdateAvailable(tagName, downloadUrl, publishedAt)
+                val targetUrl = downloadUrl ?: directReleaseDownloadUrl
+                if (isHostAllowed(targetUrl) && isNewerThanCurrent(tagName, publishedAt)) {
+                    UpdateResult.NewUpdateAvailable(tagName, targetUrl, publishedAt)
                 } else {
                     UpdateResult.NoUpdateAvailable
                 }
@@ -146,18 +152,21 @@ class AppUpdateManager(private val context: Context) {
             return@withContext
         }
 
-        // Use private internal storage to eliminate TOCTOU vulnerability
-        val updatesDir = File(context.filesDir, "updates")
-        if (!updatesDir.exists()) updatesDir.mkdirs()
+        val externalDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        if (externalDir == null) {
+            onProgress(-1.0f)
+            return@withContext
+        }
+        if (!externalDir.exists()) externalDir.mkdirs()
 
-        val destination = File(updatesDir, "readings_app_update.apk")
+        val destination = File(externalDir, "readings_app_update.apk")
         if (destination.exists()) destination.delete()
 
         val request = DownloadManager.Request(downloadUrl.toUri())
             .setTitle("Readings App Update")
             .setDescription("Downloading latest version...")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationUri(Uri.fromFile(destination))
+            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "readings_app_update.apk")
 
         val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val downloadId = downloadManager.enqueue(request)
@@ -201,20 +210,10 @@ class AppUpdateManager(private val context: Context) {
             val archiveInfo = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
                 ?: throw SecurityException("Invalid APK archive")
 
-            val downloadedVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                archiveInfo.longVersionCode
-            } else {
-                @Suppress("DEPRECATION")
-                archiveInfo.versionCode.toLong()
-            }
+            val downloadedVersionCode = archiveInfo.longVersionCode
 
             val installedInfo = getInstalledPackageInfo()
-            val installedVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                installedInfo.longVersionCode
-            } else {
-                @Suppress("DEPRECATION")
-                installedInfo.versionCode.toLong()
-            }
+            val installedVersionCode = installedInfo.longVersionCode
 
             if (downloadedVersionCode < installedVersionCode) {
                 file.delete()
@@ -243,8 +242,8 @@ class AppUpdateManager(private val context: Context) {
 
             if (installedSignatures.isEmpty() || downloadedSignatures.isEmpty()) return false
 
-            val installedHashes = installedSignatures.map { sha256(it.toByteArray()) }.toSet()
-            val downloadedHashes = downloadedSignatures.map { sha256(it.toByteArray()) }.toSet()
+            val installedHashes = installedSignatures.asSequence().map { sha256(it.toByteArray()) }.toSet()
+            val downloadedHashes = downloadedSignatures.asSequence().map { sha256(it.toByteArray()) }.toSet()
 
             installedHashes.intersect(downloadedHashes).isNotEmpty()
         } catch (e: Exception) {
