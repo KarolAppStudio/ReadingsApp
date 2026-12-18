@@ -42,7 +42,6 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import kotlin.math.absoluteValue
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BibleReaderScreen(
     bookId: Int,
@@ -73,7 +72,7 @@ fun BibleReaderScreen(
 
     val pagerState = rememberPagerState(
         initialPage = remember(effectiveAllChapters) {
-            val index = effectiveAllChapters.indexOfFirst { (it.bookId == bookId) && (it.chapter == chapter) }
+            val index = effectiveAllChapters.indexOfFirst { (bId, ch) -> (bId == bookId) && (ch == chapter) }
             val safeIndex = if (index != -1) index else 0
             ((circularMultiplier / 2) * totalChapters) + safeIndex
         },
@@ -81,7 +80,7 @@ fun BibleReaderScreen(
 
     LaunchedEffect(bookId, chapter, effectiveAllChapters) {
         if (totalChapters > 0) {
-            val targetIndex = effectiveAllChapters.indexOfFirst { (it.bookId == bookId) && (it.chapter == chapter) }
+            val targetIndex = effectiveAllChapters.indexOfFirst { (bId, ch) -> (bId == bookId) && (ch == chapter) }
             if (targetIndex != -1) {
                 val currentActualIndex = pagerState.currentPage % totalChapters
                 val isNotInitialized = pagerState.currentPage < totalChapters
@@ -96,18 +95,15 @@ fun BibleReaderScreen(
     LaunchedEffect(pagerState.settledPage) {
         if (totalChapters > 0) {
             val actualIndex = pagerState.settledPage % totalChapters
-            val currentRef = effectiveAllChapters[actualIndex]
-            if ((currentRef.bookId != bookId) || (currentRef.chapter != chapter)) {
-                onChapterChange(currentRef.bookId, currentRef.chapter, readingType)
+            val (currentBookId, currentChapter) = effectiveAllChapters[actualIndex]
+            if ((currentBookId != bookId) || (currentChapter != chapter)) {
+                onChapterChange(currentBookId, currentChapter, readingType)
             }
         }
     }
 
     val displayIndex = pagerState.currentPage % totalChapters
-    val currentRef = effectiveAllChapters[displayIndex]
-
-    val displayBookId = currentRef.bookId
-    val displayChapter = currentRef.chapter
+    val (displayBookId, displayChapter) = effectiveAllChapters[displayIndex]
 
     var chapterCount by remember { mutableIntStateOf(0) }
     LaunchedEffect(displayBookId) {
@@ -117,12 +113,12 @@ fun BibleReaderScreen(
     val strings by viewModel.strings.collectAsState()
 
     val selectedTranslation = remember(selectedCode, availableTranslations) {
-        availableTranslations.find { it.code == selectedCode }
+        availableTranslations.find { (c) -> c == selectedCode }
     }
     val bookName = strings.bookNames[displayBookId] ?: "Book $displayBookId"
 
     val bookOptions = remember(allBooks, strings) {
-        allBooks.map { strings.bookNames[it.id] ?: it.name }
+        allBooks.map { (id, name) -> strings.bookNames[id] ?: name }
     }
 
     val numberFormatter = remember(strings.locale) {
@@ -145,11 +141,11 @@ fun BibleReaderScreen(
 
     val textToRead = remember(currentVerses, selectedVerseId, readingType, uiState) {
         if (selectedVerseId != null) {
-            currentVerses.find { it.verseId == selectedVerseId }?.text ?: ""
+            currentVerses.find { (_, _, _, _, verseId) -> verseId == selectedVerseId }?.text ?: ""
         } else if ((readingType != null) && uiState.containsKey(readingType)) {
-            uiState[readingType]?.joinToString(" ") { it.text } ?: ""
+            uiState[readingType]?.joinToString(" ") { (_, _, _, _, _, text) -> text } ?: ""
         } else {
-            currentVerses.joinToString(" ") { it.text }
+            currentVerses.joinToString(" ") { (_, _, _, _, _, text) -> text }
         }
     }
 
@@ -447,19 +443,19 @@ fun ReaderPagerPage(
     ) {
         if (totalChapters > 0) {
             val actualIndex = pageIndex % totalChapters
-            val ref = allChapters[actualIndex]
-            val nextRef = allChapters[(actualIndex + 1) % totalChapters]
-            val nextBookName = if (nextRef.bookId != ref.bookId) {
-                strings.bookNames[nextRef.bookId]
+            val (refBookId, refChapter) = allChapters[actualIndex]
+            val (nextBookId) = allChapters[(actualIndex + 1) % totalChapters]
+            val nextBookName = if (nextBookId != refBookId) {
+                strings.bookNames[nextBookId]
             } else {
                 null
             }
 
             ChapterPage(
-                bookId = ref.bookId,
-                chapter = ref.chapter,
-                initialVerse = if ((ref.bookId == bookId) && (ref.chapter == chapter)) initialVerse else 1,
-                readingType = if ((ref.bookId == bookId) && (ref.chapter == chapter)) readingType else null,
+                bookId = refBookId,
+                chapter = refChapter,
+                initialVerse = if ((refBookId == bookId) && (refChapter == chapter)) initialVerse else 1,
+                readingType = if ((refBookId == bookId) && (refChapter == chapter)) readingType else null,
                 selectedVerseId = selectedVerseId,
                 onVerseClick = onVerseClick,
                 onVersesLoaded = onVersesLoaded,
@@ -530,7 +526,7 @@ fun ChapterPage(
 
     LaunchedEffect(verses, initialVerse) {
         if (verses.isNotEmpty() && (initialVerse > 0)) {
-            val index = verses.indexOfFirst { it.verseId == initialVerse }
+            val index = verses.indexOfFirst { (_, _, _, _, vId) -> vId == initialVerse }
             if (index != -1) {
                 listState.scrollToItem(index)
             }
@@ -628,12 +624,17 @@ fun ChapterPage(
                     }
                 }
             } else {
-                items(verses, key = { "${it.translationCode}_${it.bookId}_${it.chapter}_${it.verseId}" }) { verse ->
-                    val isSelected = verse.verseId == selectedVerseId
+                items(
+                    verses,
+                    key = { (_, bId, _, chap, vId, _, _, tCode) ->
+                        "${tCode}_${bId}_${chap}_$vId"
+                    },
+                ) { (_, _, _, _, vId, text) ->
+                    val isSelected = vId == selectedVerseId
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onVerseClick(verse.verseId) }
+                            .clickable { onVerseClick(vId) }
                             .background(
                                 color = if (isSelected) {
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
@@ -645,14 +646,14 @@ fun ChapterPage(
                             .padding(vertical = 4.dp, horizontal = 8.dp),
                     ) {
                         Text(
-                            text = numberFormatter.format(verse.verseId),
+                            text = numberFormatter.format(vId),
                             fontSize = AdaptiveDimens.smallFontSize * 0.85f,
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 2.dp, end = 8.dp),
                         )
                         Text(
-                            text = verse.text,
+                            text = text,
                             fontSize = AdaptiveDimens.bodyFontSize,
                             color = MaterialTheme.colorScheme.onBackground,
                             lineHeight = AdaptiveDimens.bodyFontSize * 1.5f,
@@ -713,8 +714,8 @@ fun ChapterPage(
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                     colors = ButtonDefaults.buttonColors(),
                                 ) {
-                                    val nextPortionName = nextPortion?.let {
-                                        strings.bookNames[it.bookId] ?: it.bookName
+                                    val nextPortionName = nextPortion?.let { (_, bookId, bookName) ->
+                                        strings.bookNames[bookId] ?: bookName
                                     }
                                     AutoResizingText(
                                         text = when {

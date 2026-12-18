@@ -186,7 +186,7 @@ fun ParallelReadingScreen(bookId: Int, chapter: Int, viewModel: ReadingViewModel
 @Composable
 private fun getStrings(code: String, translations: List<TranslationEntity>): LocalizedStrings {
     val language = remember(code, translations) {
-        translations.find { it.code == code }?.language ?: "English"
+        translations.find { (c) -> c == code }?.language ?: "English"
     }
     return remember(language) { Localization.getStrings(language) }
 }
@@ -231,7 +231,7 @@ private fun ReadingSideSelector(
         ) {
             SelectionButton(
                 text = strings.book,
-                options = remember(allBooks, strings) { allBooks.map { strings.bookNames[it.id] ?: it.name } },
+                options = remember(allBooks, strings) { allBooks.map { (id, name) -> strings.bookNames[id] ?: name } },
                 onOptionSelected = { onLocationSelected(allBooks[it].id, 1) },
                 modifier = Modifier.weight(1f),
                 height = if (AdaptiveDimens.fontScale > 1.0f) 48.dp else 32.dp,

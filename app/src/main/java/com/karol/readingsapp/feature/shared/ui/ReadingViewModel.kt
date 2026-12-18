@@ -90,7 +90,7 @@ class ReadingViewModel(
         _selectedTranslationCode,
         _downloadedTranslations,
     ) { code, downloaded ->
-        downloaded.find { it.code == code }?.language ?: "English"
+        downloaded.find { (c) -> c == code }?.language ?: "English"
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -290,20 +290,20 @@ class ReadingViewModel(
             }
 
             val statusMap = languageService.downloadStatus.value
-            val downloadedByStatus = allTranslations.filter {
-                statusMap[it.language] == LanguageStatus.DOWNLOADED
+            val downloadedByStatus = allTranslations.filter { (_, language) ->
+                statusMap[language] == LanguageStatus.DOWNLOADED
             }
 
-            val combined = (downloadedFromDb + downloadedByStatus).distinctBy { it.code }
-            _downloadedTranslations.value = combined.filter { translation ->
-                val status = statusMap[translation.language]
-                val isEng = (translation.code.uppercase() == "ENG") || (translation.language.equals("English", ignoreCase = true))
-                (isEng) || (status == LanguageStatus.DOWNLOADED) || (status == null && downloadedFromDb.any { it.code == translation.code })
+            val combined = (downloadedFromDb + downloadedByStatus).distinctBy { (c) -> c }
+            _downloadedTranslations.value = combined.filter { (code, language) ->
+                val status = statusMap[language]
+                val isEng = (code.uppercase() == "ENG") || (language.equals("English", ignoreCase = true))
+                (isEng) || (status == LanguageStatus.DOWNLOADED) || ((status == null) && downloadedFromDb.any { (c) -> c == code })
             }
 
             // Ensure TTS for all downloaded translations is checked
-            _downloadedTranslations.value.forEach {
-                checkTTSForLanguage(it.language)
+            _downloadedTranslations.value.forEach { (_, language) ->
+                checkTTSForLanguage(language)
             }
 
             // Handle repair logic for existing installations
@@ -327,8 +327,8 @@ class ReadingViewModel(
                     // If they are missing or incomplete after first run, we can try to repair them
                     // (allowing network now if necessary)
                     startBatchDownload(
-                        actuallyIncomplete.map { it.first },
-                        actuallyIncomplete.map { it.second },
+                        actuallyIncomplete.map { (lang, _) -> lang },
+                        actuallyIncomplete.map { (_, code) -> code },
                         force = true,
                         showOverlay = false,
                     )
@@ -341,8 +341,8 @@ class ReadingViewModel(
                     }
                     if (missingDefaults.isNotEmpty()) {
                         startBatchDownload(
-                            missingDefaults.map { it.first },
-                            missingDefaults.map { it.second },
+                            missingDefaults.map { (lang, _) -> lang },
+                            missingDefaults.map { (_, code) -> code },
                             showOverlay = false,
                         )
                     }
@@ -350,9 +350,9 @@ class ReadingViewModel(
             }
 
             if (triggerRepair) {
-                allTranslations.find { it.code == _selectedTranslationCode.value }?.let {
-                    if (statusMap[it.language] != LanguageStatus.DOWNLOADED) {
-                        languageService.downloadLanguageScript(it.language)
+                allTranslations.find { (c) -> c == _selectedTranslationCode.value }?.let { (_, language) ->
+                    if (statusMap[language] != LanguageStatus.DOWNLOADED) {
+                        languageService.downloadLanguageScript(language)
                     }
                 }
             }
@@ -360,10 +360,10 @@ class ReadingViewModel(
     }
 
     fun setTranslation(translationCode: String) {
-        val translation = _availableTranslations.value.find { it.code == translationCode }
-        translation?.let {
+        val translation = _availableTranslations.value.find { (c) -> c == translationCode }
+        translation?.let { (code, language) ->
             viewModelScope.launch {
-                languageService.downloadLanguageScript(it.language, it.code)
+                languageService.downloadLanguageScript(language, code)
                 dbProvider.switchToTranslation(translationCode)
                 _selectedTranslationCode.value = translationCode
                 _isCurrentTranslationComplete.value = repository.isTranslationComplete(translationCode)
@@ -510,6 +510,10 @@ class ReadingViewModel(
                 _isRefreshing.value = false
             }
         }
+    }
+
+    fun downloadAndInstallUpdate(downloadUrl: String) {
+        updateManager.downloadAndInstall(downloadUrl)
     }
 
     fun clearUpdateStatus() {

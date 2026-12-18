@@ -92,11 +92,11 @@ fun SettingsScreen(
     val sortedTranslations = remember(translations, remoteTranslations, downloadStatus) {
         val baseList = remoteTranslations.ifEmpty { translations }
         baseList.sortedWith(
-            compareByDescending<TranslationEntity> { translation ->
-                (translation.code.uppercase() == "ENG") ||
-                    translation.language.equals("English", ignoreCase = true) ||
-                    (downloadStatus[translation.language] == LanguageStatus.DOWNLOADED)
-            }.thenBy { it.language },
+            compareByDescending<TranslationEntity> { (code, language) ->
+                (code.uppercase() == "ENG") ||
+                    language.equals("English", ignoreCase = true) ||
+                    (downloadStatus[language] == LanguageStatus.DOWNLOADED)
+            }.thenBy { (_, language) -> language },
         )
     }
 
@@ -180,7 +180,7 @@ fun SettingsScreen(
                                     viewModel.startBatchDownload(listOf(language), listOf(code))
                                 },
                                 onRemoveClick = { language, code -> viewModel.removeTranslation(language, code) },
-                                onRefreshClick = { viewModel.refreshRemoteTranslations(updateDb = true) },
+                                onRefreshClick = viewModel::refreshRemoteTranslations,
                             )
 
                             2 -> AboutSettings(
@@ -732,19 +732,19 @@ fun VoiceSettings(voiceViewModel: VoiceViewModel) {
         if (allVoices.isEmpty()) {
             "No Voice Available"
         } else {
-            selectedVoice?.let { voice ->
-                val lang = voice.locale.displayLanguage
-                val genderLabel = when (voice.gender) {
+            selectedVoice?.let { (name, locale, isOffline, gender) ->
+                val lang = locale.displayLanguage
+                val genderLabel = when (gender) {
                     VoiceGender.MALE -> "Male"
                     VoiceGender.FEMALE -> "Female"
                     VoiceGender.UNKNOWN -> "Voice"
                 }
                 // Find index within same gender/lang in available voices for consistent display
-                val voicesInLang = allVoices.filter { it.locale.language == voice.locale.language }
-                val sameGenderVoices = voicesInLang.filter { it.gender == voice.gender }
-                val index = sameGenderVoices.indexOfFirst { it.name == voice.name } + 1
-                val indexLabel = if (sameGenderVoices.size > 1 && index > 0) " $index" else ""
-                val offlineLabel = if (voice.isOffline) " [Offline]" else ""
+                val voicesInLang = allVoices.filter { (_, loc) -> loc.language == locale.language }
+                val sameGenderVoices = voicesInLang.filter { (_, _, _, g) -> g == gender }
+                val index = sameGenderVoices.indexOfFirst { (n) -> n == name } + 1
+                val indexLabel = if ((sameGenderVoices.size > 1) && (index > 0)) " $index" else ""
+                val offlineLabel = if (isOffline) " [Offline]" else ""
 
                 val name = "$lang ($genderLabel$indexLabel$offlineLabel)"
                 persistentVoiceName = name
@@ -810,7 +810,7 @@ fun VoiceSettings(voiceViewModel: VoiceViewModel) {
                             onClick = { expanded = false },
                         )
                     } else {
-                        val grouped = allVoices.groupBy { it.locale.displayLanguage }
+                        val grouped = allVoices.groupBy { (_, locale) -> locale.displayLanguage }
                         grouped.forEach { (lang, voices) ->
                             DropdownMenuItem(
                                 text = {
@@ -825,17 +825,18 @@ fun VoiceSettings(voiceViewModel: VoiceViewModel) {
                                 enabled = false,
                             )
                             voices.forEach { voice ->
-                                val genderLabel = when (voice.gender) {
+                                val (_, _, vOffline, vGender) = voice
+                                val genderLabel = when (vGender) {
                                     VoiceGender.MALE -> "Male"
                                     VoiceGender.FEMALE -> "Female"
                                     VoiceGender.UNKNOWN -> "Voice"
                                 }
                                 // Find index within same gender/lang to distinguish
-                                val sameGenderVoices = voices.filter { it.gender == voice.gender }
+                                val sameGenderVoices = voices.filter { (_, _, _, g) -> g == vGender }
                                 val index = sameGenderVoices.indexOf(voice) + 1
-                                val indexLabel = if (sameGenderVoices.size > 1) " $index" else ""
+                                val indexLabel = if ((sameGenderVoices.size > 1) && (index > 0)) " $index" else ""
 
-                                val offlineLabel = if (voice.isOffline) " [Offline]" else ""
+                                val offlineLabel = if (vOffline) " [Offline]" else ""
                                 val displayName = "  $genderLabel$indexLabel$offlineLabel"
                                 DropdownMenuItem(
                                     text = {

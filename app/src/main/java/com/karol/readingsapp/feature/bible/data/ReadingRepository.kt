@@ -146,8 +146,6 @@ class ReadingRepository(
             // With spaces and periods
             "1 Sam" to 8,
             "2 Sam" to 9,
-            "1 Kings" to 10,
-            "2 Kings" to 11,
             "1 Chron" to 12,
             "2 Chron" to 13,
             "1 Cor" to 45,
@@ -158,9 +156,6 @@ class ReadingRepository(
             "2 Tim" to 54,
             "1 Pet" to 59,
             "2 Pet" to 60,
-            "1 John" to 61,
-            "2 John" to 62,
-            "3 John" to 63,
             "Gen." to 0,
             "Exod." to 1,
             "Lev." to 2,
@@ -215,8 +210,6 @@ class ReadingRepository(
             "Thesselonians" to 51,
             "1 Thesselonians" to 51,
             "2 Thesselonians" to 52,
-            "1 Thess." to 51,
-            "2 Thess." to 52,
             "Nehem." to 15,
             "Lament." to 24,
             "Habak." to 34,
@@ -252,7 +245,7 @@ class ReadingRepository(
         readings.addAll(parseReading(plan.track2 ?: "", "Second Reading", date, translationCode))
         readings.addAll(parseReading(plan.track3 ?: "", "Third Reading", date, translationCode))
 
-        readings.groupBy { it.readingType }
+        readings.groupBy { (_, _, _, _, _, _, readingType) -> readingType }
     }
 
     private fun getPlanDayIndex(date: LocalDate): Int {
@@ -315,8 +308,7 @@ class ReadingRepository(
         val parts = readingStr.split(";")
 
         for (part in parts) {
-            val parsed = parseReadingInternal(part.trim()) ?: continue
-            val (bookId, bookName, chaptersStr) = parsed
+            val (bookId, bookName, chaptersStr) = parseReadingInternal(part.trim()) ?: continue
 
             val chapters = mutableListOf<Int>()
             if (chaptersStr.isNotEmpty()) {
@@ -350,7 +342,7 @@ class ReadingRepository(
         val endDayIndex = getPlanDayIndex(lastOfMonth)
 
         // Fetch all plans for the month in a single query
-        val plans = planDao.getReadingPlanInRange(startDayIndex - 1, endDayIndex).associateBy { it.dayOfYear }
+        val plans = planDao.getReadingPlanInRange(startDayIndex - 1, endDayIndex).associateBy { (dayOfYear) -> dayOfYear }
 
         val result = mutableMapOf<String, List<SimpleReading>>()
         var currentDate = firstOfMonth
@@ -361,12 +353,12 @@ class ReadingRepository(
             // Try dayIndex first, then dayIndex - 1
             val plan = plans[dayIndex] ?: plans[dayIndex - 1]
 
-            plan?.let { p ->
+            plan?.let { (_, track1, track2, track3) ->
                 val simpleList = mutableListOf<SimpleReading>()
                 listOf(
-                    p.track1 to "First Reading",
-                    p.track2 to "Second Reading",
-                    p.track3 to "Third Reading",
+                    track1 to "First Reading",
+                    track2 to "Second Reading",
+                    track3 to "Third Reading",
                 ).forEach { (ref, type) ->
                     if (!ref.isNullOrBlank()) {
                         parseReadingInternal(ref)?.let { (bookId, bookName, chaptersStr) ->
@@ -407,10 +399,10 @@ class ReadingRepository(
         // Fallback to standard structure if verses are not yet downloaded
         val books = mainBibleDao.getAllBooks()
         val fallback = mutableListOf<ChapterReference>()
-        books.forEach { book ->
-            val count = standardChapterCounts.getOrNull(book.id) ?: 0
+        books.forEach { (id) ->
+            val count = standardChapterCounts.getOrNull(id) ?: 0
             for (c in 1..count) {
-                fallback.add(ChapterReference(book.id, c))
+                fallback.add(ChapterReference(id, c))
             }
         }
         fallback

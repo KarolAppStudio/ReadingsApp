@@ -226,7 +226,7 @@ fun HomeScreen(
                     HomeHeader(
                         isDownloading = isDownloading,
                         selectedName =
-                        downloadedTranslations.find { it.code == selectedCode }?.name ?: strings.selectBible,
+                        downloadedTranslations.find { (c) -> c == selectedCode }?.name ?: strings.selectBible,
                         isToday = isToday,
                         strings = strings,
                         displayDate = displayDate,
@@ -395,18 +395,18 @@ fun HomeHeader(
                         .background(MaterialTheme.colorScheme.surface)
                         .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)),
                 ) {
-                    translations.forEach { translation ->
+                    translations.forEach { (code, _, name) ->
                         DropdownMenuItem(
                             text = {
                                 AutoResizingText(
-                                    text = translation.name,
+                                    text = name,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     fontSize = AdaptiveDimens.smallFontSize,
                                     fontWeight = FontWeight.Normal,
                                 )
                             },
                             onClick = {
-                                onTranslationSelected(translation.code)
+                                onTranslationSelected(code)
                                 expanded = false
                             },
                         )
@@ -443,7 +443,7 @@ fun ReadingSection(
     noReadingsText: String,
     onItemClick: (TargetReadingDetails) -> Unit,
 ) {
-    val distinctReadings = remember(items) { items.distinctBy { "${it.bookId} ${it.chapter}" } }
+    val distinctReadings = remember(items) { items.distinctBy { (_, bookId, _, chapter) -> "$bookId $chapter" } }
 
     // Dynamic dimensions for maximum compactness
     val sectionPadding = AdaptiveDimens.paddingSmall

@@ -41,8 +41,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.compose.animation.*
 import com.karol.readingsapp.core.theme.*
+import com.karol.readingsapp.core.ui.components.AppUpdateBubble
 import com.karol.readingsapp.core.ui.components.DownloadProgressOverlay
+import com.karol.readingsapp.feature.shared.ui.AppUpdateStatus
 import com.karol.readingsapp.feature.about.ui.AboutScreen
 import com.karol.readingsapp.feature.bible.data.BibleDatabase
 import com.karol.readingsapp.feature.bible.data.BibleDatabaseProvider
@@ -177,6 +180,7 @@ class MainActivity : ComponentActivity() {
             val batchProgress by viewModel.batchProgress.collectAsState()
             val showDownloadOverlay by viewModel.showDownloadOverlay.collectAsState()
             val strings by viewModel.strings.collectAsState()
+            val updateStatus by viewModel.updateStatus.collectAsState()
 
             var showComposeSplash by remember { mutableStateOf(value = true) }
 
@@ -210,9 +214,9 @@ class MainActivity : ComponentActivity() {
                                     composable("home") {
                                         HomeScreen(
                                             viewModel = viewModel,
-                                            onReadingClick = { reading ->
+                                            onReadingClick = { (bookId, chapter, verseId, readingType) ->
                                                 navController.navigate(
-                                                    "reader/${reading.bookId}/${reading.chapter}/${reading.verseId}/${reading.readingType}",
+                                                    "reader/$bookId/$chapter/$verseId/$readingType",
                                                 )
                                             },
                                             onCalendarClick = {
@@ -366,6 +370,29 @@ class MainActivity : ComponentActivity() {
                                         progress = batchProgress,
                                         strings = strings,
                                     )
+                                }
+
+                                AnimatedVisibility(
+                                    visible = updateStatus is AppUpdateStatus.NewVersionAvailable,
+                                    enter = slideInVertically { -it } + fadeIn(),
+                                    exit = slideOutVertically { -it } + fadeOut(),
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .statusBarsPadding(),
+                                ) {
+                                    (updateStatus as? AppUpdateStatus.NewVersionAvailable)?.let { (version, downloadUrl) ->
+                                        AppUpdateBubble(
+                                            version = version,
+                                            strings = strings,
+                                            onDownloadClick = {
+                                                viewModel.downloadAndInstallUpdate(downloadUrl)
+                                                viewModel.clearUpdateStatus()
+                                            },
+                                            onDismissClick = {
+                                                viewModel.clearUpdateStatus()
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }

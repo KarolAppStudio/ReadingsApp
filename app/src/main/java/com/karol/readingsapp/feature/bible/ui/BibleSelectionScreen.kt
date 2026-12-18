@@ -33,7 +33,6 @@ import java.text.NumberFormat
 
 enum class NavMode { Grid, List }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BibleSelectionScreen(
     viewModel: ReadingViewModel,
@@ -48,7 +47,7 @@ fun BibleSelectionScreen(
     val allBooks by viewModel.allBooks.collectAsState()
 
     val selectedLanguage = remember(selectedCode, translations) {
-        translations.find { it.code == selectedCode }?.language ?: "English"
+        translations.find { (c) -> c == selectedCode }?.language ?: "English"
     }
     val strings = remember(selectedLanguage) { Localization.getStrings(selectedLanguage) }
 
@@ -63,8 +62,8 @@ fun BibleSelectionScreen(
     var verseCount by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(selectedBook) {
-        selectedBook?.let {
-            chapterCount = viewModel.getChapterCount(it.id)
+        selectedBook?.let { (id) ->
+            chapterCount = viewModel.getChapterCount(id)
             selectedChapter = 0
             verseCount = 0
         }
@@ -272,9 +271,9 @@ fun BookSelection(
 ) {
     when (mode) {
         NavMode.Grid -> {
-            val otBooks = books.filter { it.testament == "OT" }
-            val ntBooks = books.filter { it.testament == "NT" }
-            val otherBooks = books.filter { (it.testament != "OT") && (it.testament != "NT") }
+            val otBooks = books.filter { (_, _, testament) -> testament == "OT" }
+            val ntBooks = books.filter { (_, _, testament) -> testament == "NT" }
+            val otherBooks = books.filter { (_, _, testament) -> (testament != "OT") && (testament != "NT") }
 
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(100.dp),
