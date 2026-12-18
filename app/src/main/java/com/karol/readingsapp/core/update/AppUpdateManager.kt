@@ -13,12 +13,14 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
+import kotlin.time.Duration.Companion.milliseconds
 
 class AppUpdateManager(private val context: Context) {
 
@@ -163,6 +165,56 @@ class AppUpdateManager(private val context: Context) {
             filter,
             ContextCompat.RECEIVER_EXPORTED,
         )
+    }
+
+    suspend fun downloadAndInstallWithProgress(
+        downloadUrl: String,
+        onProgress: (Float) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        val destination = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "readings_app_update.apk")
+        if (destination.exists()) destination.delete()
+
+        val request = DownloadManager.Request(downloadUrl.toUri())
+            .setTitle("Readings App Update")
+            .setDescription("Downloading latest version...")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationUri(Uri.fromFile(destination))
+
+        val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val downloadId = downloadManager.enqueue(request)
+
+        val query = DownloadManager.Query().setFilterById(downloadId)
+
+        while (true) {
+            val cursor = downloadManager.query(query)
+            if ((cursor != null) && cursor.moveToFirst()) {
+                val bytesDownloadedIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                val bytesTotalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+
+                val bytesDownloaded = if (bytesDownloadedIdx >= 0) cursor.getInt(bytesDownloadedIdx) else 0
+                val bytesTotal = if (bytesTotalIdx >= 0) cursor.getInt(bytesTotalIdx) else 0
+                val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else 0
+
+                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                    onProgress(1.0f)
+                    cursor.close()
+                    installApk(destination)
+                    break
+                } else if (status == DownloadManager.STATUS_FAILED) {
+                    onProgress(-1.0f)
+                    cursor.close()
+                    break
+                }
+
+                if (bytesTotal > 0) {
+                    val progress = bytesDownloaded.toFloat() / bytesTotal.toFloat()
+                    onProgress(progress)
+                }
+                cursor.close()
+            }
+            delay(200.milliseconds)
+        }
     }
 
     private fun installApk(file: File) {

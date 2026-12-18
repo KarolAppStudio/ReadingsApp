@@ -167,7 +167,10 @@ fun SettingsScreen(
                                 UpdateSettings(
                                     strings = strings,
                                     isRefreshing = isRefreshing,
-                                ) { viewModel.checkForAppUpdate() }
+                                    updateStatus = updateStatus,
+                                    onCheckForUpdates = { viewModel.checkForAppUpdate() },
+                                    onUpdateNow = viewModel::startAppUpdate,
+                                )
                             }
 
                             1 -> DownloadSettings(
@@ -677,7 +680,13 @@ private fun SettingsFooter(strings: LocalizedStrings) {
 }
 
 @Composable
-fun UpdateSettings(strings: LocalizedStrings, isRefreshing: Boolean, onCheckForUpdates: () -> Unit) {
+fun UpdateSettings(
+    strings: LocalizedStrings,
+    isRefreshing: Boolean,
+    updateStatus: AppUpdateStatus,
+    onCheckForUpdates: () -> Unit,
+    onUpdateNow: (String) -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -697,11 +706,35 @@ fun UpdateSettings(strings: LocalizedStrings, isRefreshing: Boolean, onCheckForU
                 modifier = Modifier.padding(bottom = 12.dp),
             )
 
+            val isUpdateAvailable = updateStatus is AppUpdateStatus.NewVersionAvailable
+            val isDownloading = updateStatus is AppUpdateStatus.Downloading
+            val currentDownloadUrl = (updateStatus as? AppUpdateStatus.NewVersionAvailable)?.downloadUrl ?: ""
+
+            val buttonText = when {
+                isDownloading -> "Downloading Update..."
+                isUpdateAvailable -> "Update Now!"
+                else -> strings.checkForUpdates
+            }
+
             Button(
-                onClick = onCheckForUpdates,
+                onClick = {
+                    if (isUpdateAvailable) {
+                        onUpdateNow(currentDownloadUrl)
+                    } else {
+                        onCheckForUpdates()
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !isRefreshing,
+                enabled = (!isRefreshing) && (!isDownloading),
                 shape = RoundedCornerShape(8.dp),
+                colors = if (isUpdateAvailable) {
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    ButtonDefaults.buttonColors()
+                },
             ) {
                 if (isRefreshing) {
                     CircularProgressIndicator(
@@ -712,9 +745,55 @@ fun UpdateSettings(strings: LocalizedStrings, isRefreshing: Boolean, onCheckForU
                     Spacer(modifier = Modifier.width(8.dp))
                 }
                 Text(
-                    text = strings.checkForUpdates,
+                    text = buttonText,
                     fontSize = AdaptiveDimens.smallFontSize,
+                    fontWeight = if (isUpdateAvailable) FontWeight.Bold else FontWeight.Normal,
                 )
+            }
+
+            // Dynamic Download and Update Progress Bar below the Button
+            if (updateStatus is AppUpdateStatus.Downloading) {
+                val progress = updateStatus.progress
+                Spacer(modifier = Modifier.height(12.dp))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (progress >= 1.0f) "Installing Update..." else "Downloading Update",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = if (progress >= 0f) "${(progress * 100).toInt()}%" else "Preparing...",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    if (progress >= 0f) {
+                        LinearProgressIndicator(
+                            progress = { progress.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                        )
+                    }
+                }
             }
         }
     }

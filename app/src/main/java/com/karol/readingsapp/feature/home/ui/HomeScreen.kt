@@ -47,6 +47,7 @@ import com.karol.readingsapp.core.ui.components.NavItem
 import com.karol.readingsapp.feature.bible.data.LanguageStatus
 import com.karol.readingsapp.feature.bible.data.TargetReadingDetails
 import com.karol.readingsapp.feature.bible.data.TranslationEntity
+import com.karol.readingsapp.feature.shared.ui.AppUpdateStatus
 import com.karol.readingsapp.feature.shared.ui.ReadingViewModel
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -68,6 +69,9 @@ fun HomeScreen(
     val downloadedTranslations by viewModel.downloadedTranslations.collectAsState()
     val selectedCode by viewModel.selectedTranslationCode.collectAsState()
     val selectedDate by viewModel.currentDate.collectAsState()
+
+    val updateStatus by viewModel.updateStatus.collectAsState()
+    val isUpdateAvailable = updateStatus is AppUpdateStatus.NewVersionAvailable
 
     val selectedLanguage by viewModel.selectedLanguage.collectAsState()
     val strings by viewModel.strings.collectAsState()
@@ -201,6 +205,7 @@ fun HomeScreen(
             AppBottomNavBar(
                 selectedItem = NavItem.Home,
                 strings = strings,
+                showUpdateBadge = isUpdateAvailable,
                 onHomeClick = { },
                 onCalendarClick = onCalendarClick,
                 onBibleClick = onBibleClick,

@@ -513,7 +513,22 @@ class ReadingViewModel(
     }
 
     fun downloadAndInstallUpdate(downloadUrl: String) {
-        updateManager.downloadAndInstall(downloadUrl)
+        startAppUpdate(downloadUrl)
+    }
+
+    fun startAppUpdate(downloadUrl: String) {
+        viewModelScope.launch {
+            _updateStatus.value = AppUpdateStatus.Downloading(0.0f)
+            updateManager.downloadAndInstallWithProgress(
+                downloadUrl = downloadUrl,
+            ) { progress ->
+                if (progress >= 0f) {
+                    _updateStatus.value = AppUpdateStatus.Downloading(progress)
+                } else {
+                    _updateStatus.value = AppUpdateStatus.Error("Failed to download update")
+                }
+            }
+        }
     }
 
     fun clearUpdateStatus() {
@@ -525,5 +540,6 @@ sealed class AppUpdateStatus {
     data object Idle : AppUpdateStatus()
     data object UpToDate : AppUpdateStatus()
     data class NewVersionAvailable(val version: String, val downloadUrl: String) : AppUpdateStatus()
+    data class Downloading(val progress: Float) : AppUpdateStatus()
     data class Error(val message: String) : AppUpdateStatus()
 }
