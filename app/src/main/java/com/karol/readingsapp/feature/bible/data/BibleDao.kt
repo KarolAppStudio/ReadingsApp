@@ -20,7 +20,7 @@ interface BibleDao {
     suspend fun getAvailableTranslations(): List<TranslationEntity>
 
     @Query(
-        "SELECT * FROM translations WHERE code IN (SELECT DISTINCT translation_code FROM verses) OR code IN ('ENG', 'MAL')",
+        "SELECT * FROM translations WHERE code IN (SELECT DISTINCT translation_code FROM verses) OR code = 'ENG'",
     )
     suspend fun getDownloadedTranslations(): List<TranslationEntity>
 
@@ -36,7 +36,7 @@ interface BibleDao {
     @Query("SELECT MAX(verse) FROM verses WHERE book_id = :bookId AND chapter = :chapter")
     suspend fun getVerseCount(bookId: Int, chapter: Int): Int
 
-    @Query("SELECT COUNT(*) FROM verses WHERE translation_code = :translationCode")
+    @Query("SELECT COUNT(*) FROM verses WHERE translation_code = :translationCode OR LOWER(translation_code) = LOWER(:translationCode) OR (SELECT COUNT(DISTINCT translation_code) FROM verses) = 1")
     suspend fun getTotalVerseCount(translationCode: String): Int
 
     @Query(
@@ -45,7 +45,8 @@ interface BibleDao {
                verse AS verseId, text, :readingType AS readingType,
                translation_code AS translationCode
         FROM verses
-        WHERE book_id = :bookId AND chapter IN (:chapters) AND translation_code = :translationCode
+        WHERE book_id = :bookId AND chapter IN (:chapters)
+          AND (translation_code = :translationCode OR LOWER(translation_code) = LOWER(:translationCode) OR (SELECT COUNT(DISTINCT translation_code) FROM verses) = 1)
         """,
     )
     suspend fun getVersesForReading(
@@ -63,7 +64,8 @@ interface BibleDao {
                verse AS verseId, text, 'Bible' AS readingType,
                translation_code AS translationCode
         FROM verses
-        WHERE book_id = :bookId AND chapter = :chapter AND translation_code = :translationCode
+        WHERE book_id = :bookId AND chapter = :chapter
+          AND (translation_code = :translationCode OR LOWER(translation_code) = LOWER(:translationCode) OR (SELECT COUNT(DISTINCT translation_code) FROM verses) = 1)
         ORDER BY verse ASC
         """,
     )

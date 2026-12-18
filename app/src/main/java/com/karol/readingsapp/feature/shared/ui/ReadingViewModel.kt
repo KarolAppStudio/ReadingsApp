@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 import com.karol.readingsapp.core.i18n.Localization
 import com.karol.readingsapp.core.i18n.LocalizedStrings
 import com.karol.readingsapp.core.theme.AppTheme
@@ -147,6 +149,12 @@ class ReadingViewModel(
             loadAllBooks()
         }
 
+        // Automatic update check after app loads
+        viewModelScope.launch {
+            delay(1500.milliseconds)
+            checkForAppUpdate(silentOnLatest = true)
+        }
+
         // Observe download status to refresh translations list and check for TTS
         viewModelScope.launch {
             var previousStatus = languageService.downloadStatus.value
@@ -231,8 +239,8 @@ class ReadingViewModel(
     suspend fun getVerseCount(bookId: Int, chapter: Int): Int = repository.getVerseCount(bookId, chapter)
 
     private fun handleFirstRun() {
-        val defaultLanguages = listOf("English", "Malayalam")
-        val defaultCodes = listOf("ENG", "MAL")
+        val defaultLanguages = listOf("English")
+        val defaultCodes = listOf("ENG")
 
         // Check if assets are available for default languages
         val allAssetsPresent = defaultLanguages.all { languageService.hasAsset(it) }
@@ -286,7 +294,12 @@ class ReadingViewModel(
                 statusMap[it.language] == LanguageStatus.DOWNLOADED
             }
 
-            _downloadedTranslations.value = (downloadedFromDb + downloadedByStatus).distinctBy { it.code }
+            val combined = (downloadedFromDb + downloadedByStatus).distinctBy { it.code }
+            _downloadedTranslations.value = combined.filter { translation ->
+                val status = statusMap[translation.language]
+                val isEng = (translation.code.uppercase() == "ENG") || (translation.language.equals("English", ignoreCase = true))
+                (isEng) || (status == LanguageStatus.DOWNLOADED) || (status == null && downloadedFromDb.any { it.code == translation.code })
+            }
 
             // Ensure TTS for all downloaded translations is checked
             _downloadedTranslations.value.forEach {
@@ -296,7 +309,7 @@ class ReadingViewModel(
             // Handle repair logic for existing installations
             if (!prefs.getBoolean("is_first_run", true)) {
                 // Check if default translations are actually complete
-                val defaultMapping = listOf("English" to "ENG", "Malayalam" to "MAL")
+                val defaultMapping = listOf("English" to "ENG")
                 val incompleteData = mutableListOf<Pair<String, String>>()
                 for ((lang, code) in defaultMapping) {
                     if (!repository.isTranslationComplete(code)) {
@@ -395,7 +408,7 @@ class ReadingViewModel(
             }
 
             languageService.removeLanguage(language, code)
-            loadTranslations()
+            loadTranslations(triggerRepair = false)
             loadAllBooks() // Refresh book list in case a translation was removed
 
             // Re-load reading with new default if needed
@@ -468,27 +481,34 @@ class ReadingViewModel(
         return null
     }
 
-    fun checkForAppUpdate() {
+    fun checkForAppUpdate(silentOnLatest: Boolean = false) {
         viewModelScope.launch {
-            _isRefreshing.value = true
+            if (!silentOnLatest) {
+                _isRefreshing.value = true
+            }
             when (val result = updateManager.checkForUpdates()) {
                 is AppUpdateManager.UpdateResult.NewUpdateAvailable -> {
                     _updateStatus.value = AppUpdateStatus.NewVersionAvailable(result.version, result.downloadUrl)
-                    // For now, let's trigger download immediately as per prompt "and update the app"
                     updateManager.downloadAndInstall(result.downloadUrl)
                 }
 
                 is AppUpdateManager.UpdateResult.NoUpdateAvailable -> {
                     _updateStatus.value = AppUpdateStatus.UpToDate
-                    refreshRemoteTranslations(updateDb = true)
+                    if (!silentOnLatest) {
+                        refreshRemoteTranslations(updateDb = true)
+                    }
                 }
 
                 is AppUpdateManager.UpdateResult.Error -> {
-                    _updateStatus.value = AppUpdateStatus.Error(result.message)
-                    refreshRemoteTranslations(updateDb = true)
+                    if (!silentOnLatest) {
+                        _updateStatus.value = AppUpdateStatus.Error(result.message)
+                        refreshRemoteTranslations(updateDb = true)
+                    }
                 }
             }
-            _isRefreshing.value = false
+            if (!silentOnLatest) {
+                _isRefreshing.value = false
+            }
         }
     }
 

@@ -94,9 +94,7 @@ fun SettingsScreen(
         baseList.sortedWith(
             compareByDescending<TranslationEntity> { translation ->
                 (translation.code.uppercase() == "ENG") ||
-                    (translation.code.uppercase() == "MAL") ||
                     translation.language.equals("English", ignoreCase = true) ||
-                    translation.language.equals("Malayalam", ignoreCase = true) ||
                     (downloadStatus[translation.language] == LanguageStatus.DOWNLOADED)
             }.thenBy { it.language },
         )
@@ -390,12 +388,9 @@ fun DownloadSettings(
                 val status = downloadStatus[translation.language] ?: LanguageStatus.FAILED // Fallback or default
                 val progress = individualProgress[translation.language] ?: 0f
 
-                // English and Malayalam are pre-installed and marked as DOWNLOADED in LanguageService init.
-                // We keep a hardcoded check here as a safety measure.
+                // English is pre-installed as the single core non-deletable translation.
                 val isCore = (translation.code.uppercase() == "ENG") ||
-                    (translation.code.uppercase() == "MAL") ||
-                    (translation.language.equals("English", ignoreCase = true)) ||
-                    (translation.language.equals("Malayalam", ignoreCase = true))
+                    (translation.language.equals("English", ignoreCase = true))
 
                 val effectiveStatus = if (isCore) {
                     LanguageStatus.DOWNLOADED

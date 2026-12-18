@@ -22,7 +22,8 @@ import java.time.Instant
 
 class AppUpdateManager(private val context: Context) {
 
-    private val latestReleaseUrl = "https" + "://api.github.com/repos/KarolAppStudio/ReadingsApp/releases/latest"
+    private val tagReleaseUrl = "https://api.github.com/repos/KarolAppStudio/ReadingsApp/releases/tags/ReadingsApp"
+    private val latestReleaseUrl = "https://api.github.com/repos/KarolAppStudio/ReadingsApp/releases/latest"
 
     sealed class UpdateResult {
         data object NoUpdateAvailable : UpdateResult()
@@ -33,25 +34,38 @@ class AppUpdateManager(private val context: Context) {
 
     suspend fun checkForUpdates(): UpdateResult = withContext(Dispatchers.IO) {
         try {
-            val url = URL(latestReleaseUrl)
-            val connection = url.openConnection() as HttpURLConnection
+            val primaryUrl = URL(tagReleaseUrl)
+            var connection = primaryUrl.openConnection() as HttpURLConnection
             connection.requestMethod = "GET"
             connection.setRequestProperty("Accept", "application/vnd.github.v3+json")
             connection.setRequestProperty("User-Agent", "ReadingsApp")
 
+            if (connection.responseCode == HttpURLConnection.HTTP_NOT_FOUND) {
+                val fallbackUrl = URL(latestReleaseUrl)
+                connection = fallbackUrl.openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("Accept", "application/vnd.github.v3+json")
+                connection.setRequestProperty("User-Agent", "ReadingsApp")
+            }
+
             if (connection.responseCode == HttpURLConnection.HTTP_OK) {
                 val jsonString = connection.inputStream.bufferedReader().use { it.readText() }
                 val jsonObject = JSONObject(jsonString)
-                val tagName = jsonObject.getString("tag_name")
-                val publishedAt = jsonObject.getString("published_at")
-                val assets = jsonObject.getJSONArray("assets")
+                val tagName = jsonObject.optString("tag_name", "ReadingsApp")
+                val publishedAt = jsonObject.optString("published_at", "")
+                val assets = jsonObject.optJSONArray("assets")
                 var downloadUrl: String? = null
 
-                for (i in 0 until assets.length()) {
-                    val asset = assets.getJSONObject(i)
-                    if (asset.getString("name").endsWith(".apk")) {
-                        downloadUrl = asset.getString("browser_download_url")
-                        break
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.getJSONObject(i)
+                        val assetName = asset.getString("name")
+                        if (assetName.equals("ReadingsApp.apk", ignoreCase = true)) {
+                            downloadUrl = asset.getString("browser_download_url")
+                            break
+                        } else if (assetName.endsWith(".apk") && (downloadUrl == null)) {
+                            downloadUrl = asset.getString("browser_download_url")
+                        }
                     }
                 }
 

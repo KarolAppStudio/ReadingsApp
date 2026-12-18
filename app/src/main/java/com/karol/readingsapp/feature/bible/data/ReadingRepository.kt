@@ -14,6 +14,7 @@ class ReadingRepository(
     private val dbProvider: BibleDatabaseProvider,
 ) {
     private fun getActiveDao(): BibleDao = dbProvider.getDao() ?: mainBibleDao
+    private fun getDaoForTranslation(code: String): BibleDao = dbProvider.getDaoForTranslation(code) ?: mainBibleDao
 
     private val bookNameToId =
         mapOf(
@@ -334,7 +335,7 @@ class ReadingRepository(
             }
 
             if ((chapters.isNotEmpty()) && (bookId != -1)) {
-                val verses = getActiveDao().getVersesForReading(date, bookId, chapters, type, translationCode, bookName)
+                val verses = getDaoForTranslation(translationCode).getVersesForReading(date, bookId, chapters, type, translationCode, bookName)
                 results.addAll(verses)
             }
         }
@@ -426,13 +427,13 @@ class ReadingRepository(
 
     suspend fun getChapterVerses(bookId: Int, chapter: Int, translationCode: String): List<TargetReadingDetails> =
         withContext(Dispatchers.IO) {
-            getActiveDao().getChapterVerses(bookId, chapter, translationCode)
+            getDaoForTranslation(translationCode).getChapterVerses(bookId, chapter, translationCode)
         }
 
     suspend fun isTranslationComplete(translationCode: String): Boolean = withContext(Dispatchers.IO) {
         // Simple heuristic: A complete Bible has ~31,000 verses.
         // If it has significantly fewer (e.g., < 30,000), it's likely a partial download or corrupted.
-        val totalVerses = getActiveDao().getTotalVerseCount(translationCode)
+        val totalVerses = getDaoForTranslation(translationCode).getTotalVerseCount(translationCode)
         totalVerses >= 30000
     }
 }

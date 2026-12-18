@@ -1,14 +1,16 @@
 package com.karol.readingsapp.feature.bible.data
 
 import android.content.Context
+import android.util.Log
 import androidx.room.Room
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 class BibleDatabaseProvider(private val context: Context) {
-    private val activeDatabase = MutableStateFlow<BibleDatabase?>(null)
+    private val databases = ConcurrentHashMap<String, BibleDatabase>()
     private val currentTranslationCode = MutableStateFlow<String?>(null)
 
     private val mutex = Mutex()
@@ -21,36 +23,49 @@ class BibleDatabaseProvider(private val context: Context) {
     }
 
     suspend fun switchToTranslation(code: String) = mutex.withLock {
-        if ((currentTranslationCode.value == code) && (activeDatabase.value != null)) {
-            return@withLock
-        }
-
-        // Cleanly close the old instance
-        activeDatabase.value?.close()
-        activeDatabase.value = null
-
-        val dbFile = File(databasesDir, "$code.db")
-        if (!dbFile.exists()) {
-            // If the file doesn't exist in our custom directory, it might be in assets or not downloaded
-            // For now, we assume LanguageService handles the download.
-            // If it's a core translation, it might be handled differently,
-            // but the requirement says to build from the downloaded file.
-            currentTranslationCode.value = null
-            return@withLock
-        }
-
-        val db = Room.databaseBuilder(
-            context,
-            BibleDatabase::class.java,
-            "bible_$code.db",
-        )
-            .createFromFile(dbFile)
-            .fallbackToDestructiveMigration(dropAllTables = true)
-            .build()
-
-        activeDatabase.value = db
         currentTranslationCode.value = code
+        getDaoForTranslation(code)
     }
 
-    fun getDao(): BibleDao? = activeDatabase.value?.bibleDao()
+    fun getDaoForTranslation(code: String): BibleDao? {
+        val upperCode = code.uppercase()
+        databases[upperCode]?.let { return it.bibleDao() }
+
+        val dbFile = File(databasesDir, "$upperCode.db")
+        if (!dbFile.exists()) {
+            return null
+        }
+
+        return try {
+            synchronized(databases) {
+                databases[upperCode]?.let { return it.bibleDao() }
+                val db = Room.databaseBuilder(
+                    context,
+                    BibleDatabase::class.java,
+                    "bible_$upperCode.db",
+                )
+                    .createFromFile(dbFile)
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+
+                databases[upperCode] = db
+                db.bibleDao()
+            }
+        } catch (e: Exception) {
+            Log.e("BibleDatabaseProvider", "Error opening database for $upperCode", e)
+            null
+        }
+    }
+
+    fun getDao(): BibleDao? {
+        val code = currentTranslationCode.value ?: return null
+        return getDaoForTranslation(code)
+    }
+
+    fun closeDatabase(code: String) {
+        val upperCode = code.uppercase()
+        synchronized(databases) {
+            databases.remove(upperCode)?.close()
+        }
+    }
 }

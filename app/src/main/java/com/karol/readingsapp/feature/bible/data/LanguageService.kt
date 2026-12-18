@@ -25,7 +25,7 @@ enum class LanguageStatus {
 class LanguageService(
     private val context: Context,
     bibleDatabase: BibleDatabase,
-    dbProvider: BibleDatabaseProvider? = null, // Added for dynamic switching support
+    private val dbProvider: BibleDatabaseProvider? = null,
 ) {
     companion object {
         const val MAX_RETRIES = 3
@@ -96,9 +96,8 @@ class LanguageService(
 
         val statusMap = downloadedLanguages.associateWith { LanguageStatus.DOWNLOADED }.toMutableMap()
 
-        // English and Malayalam are pre-packaged in the APK (via bibles.db asset)
+        // English is pre-packaged in the APK as the core translation
         statusMap["English"] = LanguageStatus.DOWNLOADED
-        statusMap["Malayalam"] = LanguageStatus.DOWNLOADED
 
         _downloadStatus.value = statusMap
 
@@ -368,8 +367,11 @@ class LanguageService(
     }
 
     suspend fun removeLanguage(language: String, code: String) = withContext(Dispatchers.IO) {
-        // Prevent removing core translations if needed (though English/Malayalam logic is elsewhere)
-        if ((code == "ENG") || (code == "MAL")) return@withContext
+        // Prevent removing English as it is the core fallback translation
+        if (code == "ENG") return@withContext
+
+        // Close database instance if currently open in provider
+        dbProvider?.closeDatabase(code)
 
         // Delete from main DB metadata if present
         bibleDao.deleteVersesByTranslation(code)
@@ -399,8 +401,8 @@ class LanguageService(
 
     fun hasAsset(language: String): Boolean {
         val code = getLanguageCode(language)
-        // English and Malayalam are core assets bundled in bibles.db
-        if ((code == "ENG") || (code == "MAL")) return true
+        // English is the core asset bundled in bibles.db
+        if (code == "ENG") return true
 
         // Check for both .db and .json assets
         val dbAssetPath = "bibles/$code.db"

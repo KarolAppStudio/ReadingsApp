@@ -26,8 +26,8 @@ fun AutoResizingText(
     minFontSize: TextUnit = 10.sp,
     softWrap: Boolean = false,
 ) {
-    var currentFontSize by remember(text) { mutableStateOf(value = fontSize) }
-    var readyToDraw by remember(text) { mutableStateOf(value = false) }
+    var currentFontSize by remember(text, fontSize) { mutableStateOf(value = fontSize) }
+    var readyToDraw by remember(text, fontSize) { mutableStateOf(value = false) }
 
     Text(
         text = text,
@@ -44,7 +44,7 @@ fun AutoResizingText(
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { layoutResult ->
             if (layoutResult.hasVisualOverflow && (currentFontSize.value > minFontSize.value)) {
-                currentFontSize = (currentFontSize.value - 0.5f).sp
+                currentFontSize = (currentFontSize.value - 0.5f).coerceAtLeast(minFontSize.value).sp
             } else {
                 readyToDraw = true
             }
