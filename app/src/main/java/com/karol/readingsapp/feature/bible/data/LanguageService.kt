@@ -307,8 +307,8 @@ class LanguageService(
                         }
                     }
 
-                    // Basic integrity check
-                    if ((tempFile.exists()) && (tempFile.length() > 0)) {
+                    // SQLite header integrity check
+                    if ((tempFile.exists()) && isValidSQLiteHeader(tempFile)) {
                         val destination = File(downloadedDir, "$code.db")
                         if (tempFile.renameTo(destination)) {
                             downloadLocalization(code)
@@ -322,6 +322,9 @@ class LanguageService(
                             updateProgress(language, 1.0f)
                             return@withContext true
                         }
+                    } else {
+                        Log.e("LanguageService", "Corrupted SQLite file downloaded for $code")
+                        tempFile.delete()
                     }
                 } else if (connection.responseCode == HttpURLConnection.HTTP_NOT_FOUND) {
                     return@withContext false
@@ -357,6 +360,21 @@ class LanguageService(
             }
         } catch (e: Exception) {
             Log.w("LanguageService", "Failed to download localization for $code: ${e.message}")
+        }
+    }
+
+    private fun isValidSQLiteHeader(file: File): Boolean {
+        if (!file.exists() || (file.length() < 16)) return false
+        return try {
+            file.inputStream().use { input ->
+                val header = ByteArray(16)
+                val read = input.read(header)
+                if (read != 16) return false
+                val expected = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+                header.contentEquals(expected)
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 

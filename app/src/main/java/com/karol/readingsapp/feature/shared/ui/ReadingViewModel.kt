@@ -489,7 +489,7 @@ class ReadingViewModel(
             when (val result = updateManager.checkForUpdates()) {
                 is AppUpdateManager.UpdateResult.NewUpdateAvailable -> {
                     _updateStatus.value = AppUpdateStatus.NewVersionAvailable(result.version, result.downloadUrl)
-                    updateManager.downloadAndInstall(result.downloadUrl)
+                    startAppUpdate(result.downloadUrl)
                 }
 
                 is AppUpdateManager.UpdateResult.NoUpdateAvailable -> {

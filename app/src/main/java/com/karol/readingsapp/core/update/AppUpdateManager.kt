@@ -1,15 +1,14 @@
 package com.karol.readingsapp.core.update
 
 import android.app.DownloadManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
-import androidx.core.content.ContextCompat
+import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +18,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.time.Instant
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -26,6 +26,8 @@ class AppUpdateManager(private val context: Context) {
 
     private val tagReleaseUrl = "https://api.github.com/repos/KarolAppStudio/ReadingsApp/releases/tags/ReadingsApp"
     private val latestReleaseUrl = "https://api.github.com/repos/KarolAppStudio/ReadingsApp/releases/latest"
+    private val allowedHosts = setOf("github.com", "api.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com")
+    private val maxApkSizeBytes = 150 * 1024 * 1024L // 150 MB
 
     sealed class UpdateResult {
         data object NoUpdateAvailable : UpdateResult()
@@ -62,6 +64,10 @@ class AppUpdateManager(private val context: Context) {
                     for (i in 0 until assets.length()) {
                         val asset = assets.getJSONObject(i)
                         val assetName = asset.getString("name")
+                        val size = asset.optLong("size", 0L)
+
+                        if (size > maxApkSizeBytes) continue
+
                         if (assetName.equals("ReadingsApp.apk", ignoreCase = true)) {
                             downloadUrl = asset.getString("browser_download_url")
                             break
@@ -71,7 +77,7 @@ class AppUpdateManager(private val context: Context) {
                     }
                 }
 
-                if (isNewerThanCurrent(tagName, publishedAt) && (downloadUrl != null)) {
+                if ((downloadUrl != null) && isHostAllowed(downloadUrl) && isNewerThanCurrent(tagName, publishedAt)) {
                     UpdateResult.NewUpdateAvailable(tagName, downloadUrl, publishedAt)
                 } else {
                     UpdateResult.NoUpdateAvailable
@@ -80,40 +86,38 @@ class AppUpdateManager(private val context: Context) {
                 UpdateResult.Error("Failed to check for updates: ${connection.responseCode}")
             }
         } catch (e: Exception) {
-            android.util.Log.e("AppUpdateManager", "Update check failed", e)
+            Log.e("AppUpdateManager", "Update check failed", e)
             UpdateResult.Error(e.message ?: "Unknown error")
+        }
+    }
+
+    private fun isHostAllowed(urlStr: String): Boolean {
+        return try {
+            val host = URL(urlStr).host.lowercase()
+            allowedHosts.any { (host == it) || host.endsWith(".$it") }
+        } catch (_: Exception) {
+            false
         }
     }
 
     private fun isNewerThanCurrent(latestVersion: String, publishedAt: String): Boolean {
         try {
-            val pInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getPackageInfo(
-                    context.packageName,
-                    PackageManager.PackageInfoFlags.of(0L),
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(context.packageName, 0)
-            }
+            val pInfo = getInstalledPackageInfo()
             val currentVersion = pInfo.versionName ?: "1.0"
 
-            // 1. Check by Version Name (Standard approach)
             if (isNewerVersion(latestVersion, currentVersion)) return true
 
-            // 2. Check by Date & Time (User's specific requirement)
-            val publishedInstant = Instant.parse(publishedAt)
-            val lastUpdateTime = pInfo.lastUpdateTime
-            val currentInstant = Instant.ofEpochMilli(lastUpdateTime)
-
-            if (publishedInstant.isAfter(currentInstant)) {
-                android.util.Log.d("AppUpdateManager", "Newer release found by date: $publishedAt > $currentInstant")
-                return true
+            if (publishedAt.isNotEmpty()) {
+                val publishedInstant = Instant.parse(publishedAt)
+                val lastUpdateTime = pInfo.lastUpdateTime
+                val currentInstant = Instant.ofEpochMilli(lastUpdateTime)
+                if (publishedInstant.isAfter(currentInstant)) {
+                    return true
+                }
             }
         } catch (e: Exception) {
-            android.util.Log.e("AppUpdateManager", "Failed to check version or date", e)
+            Log.e("AppUpdateManager", "Failed to check version or date", e)
         }
-
         return false
     }
 
@@ -133,45 +137,20 @@ class AppUpdateManager(private val context: Context) {
         return latestParts.size > currentParts.size
     }
 
-    fun downloadAndInstall(downloadUrl: String) {
-        val destination = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "readings_app_update.apk")
-        if (destination.exists()) destination.delete()
-
-        val request = DownloadManager.Request(downloadUrl.toUri())
-            .setTitle("Readings App Update")
-            .setDescription("Downloading latest version...")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationUri(Uri.fromFile(destination))
-
-        val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val downloadId = downloadManager.enqueue(request)
-
-        val onComplete = object : BroadcastReceiver() {
-            override fun onReceive(receiverContext: Context, intent: Intent) {
-                val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
-                if (id == downloadId) {
-                    installApk(destination)
-                    try {
-                        receiverContext.unregisterReceiver(this)
-                    } catch (_: Exception) {}
-                }
-            }
-        }
-
-        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        ContextCompat.registerReceiver(
-            context,
-            onComplete,
-            filter,
-            ContextCompat.RECEIVER_EXPORTED,
-        )
-    }
-
     suspend fun downloadAndInstallWithProgress(
         downloadUrl: String,
         onProgress: (Float) -> Unit,
     ) = withContext(Dispatchers.IO) {
-        val destination = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "readings_app_update.apk")
+        if (!isHostAllowed(downloadUrl)) {
+            onProgress(-1.0f)
+            return@withContext
+        }
+
+        // Use private internal storage to eliminate TOCTOU vulnerability
+        val updatesDir = File(context.filesDir, "updates")
+        if (!updatesDir.exists()) updatesDir.mkdirs()
+
+        val destination = File(updatesDir, "readings_app_update.apk")
         if (destination.exists()) destination.delete()
 
         val request = DownloadManager.Request(downloadUrl.toUri())
@@ -182,7 +161,6 @@ class AppUpdateManager(private val context: Context) {
 
         val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val downloadId = downloadManager.enqueue(request)
-
         val query = DownloadManager.Query().setFilterById(downloadId)
 
         while (true) {
@@ -199,7 +177,7 @@ class AppUpdateManager(private val context: Context) {
                 if (status == DownloadManager.STATUS_SUCCESSFUL) {
                     onProgress(1.0f)
                     cursor.close()
-                    installApk(destination)
+                    verifyAndInstall(destination, onProgress)
                     break
                 } else if (status == DownloadManager.STATUS_FAILED) {
                     onProgress(-1.0f)
@@ -214,6 +192,95 @@ class AppUpdateManager(private val context: Context) {
                 cursor.close()
             }
             delay(200.milliseconds)
+        }
+    }
+
+    private fun verifyAndInstall(file: File, onProgress: (Float) -> Unit) {
+        try {
+            // 1. Anti-Rollback Protection: Verify version code
+            val archiveInfo = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                ?: throw SecurityException("Invalid APK archive")
+
+            val downloadedVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                archiveInfo.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                archiveInfo.versionCode.toLong()
+            }
+
+            val installedInfo = getInstalledPackageInfo()
+            val installedVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                installedInfo.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                installedInfo.versionCode.toLong()
+            }
+
+            if (downloadedVersionCode < installedVersionCode) {
+                file.delete()
+                throw SecurityException("Downgrade attack detected: $downloadedVersionCode < $installedVersionCode")
+            }
+
+            // 2. Signing Certificate Verification: Exact-match signatures
+            if (!verifySigningCertificate(file)) {
+                file.delete()
+                throw SecurityException("APK Signing Certificate mismatch! Rejecting untrusted APK.")
+            }
+
+            // 3. Launch System Package Installer
+            installApk(file)
+        } catch (e: Exception) {
+            Log.e("AppUpdateManager", "APK verification failed", e)
+            if (file.exists()) file.delete()
+            onProgress(-1.0f)
+        }
+    }
+
+    private fun verifySigningCertificate(downloadedApkFile: File): Boolean {
+        return try {
+            val installedSignatures = getPackageSignatures(installedInfo = true, apkFile = null)
+            val downloadedSignatures = getPackageSignatures(installedInfo = false, apkFile = downloadedApkFile)
+
+            if (installedSignatures.isEmpty() || downloadedSignatures.isEmpty()) return false
+
+            val installedHashes = installedSignatures.map { sha256(it.toByteArray()) }.toSet()
+            val downloadedHashes = downloadedSignatures.map { sha256(it.toByteArray()) }.toSet()
+
+            installedHashes.intersect(downloadedHashes).isNotEmpty()
+        } catch (e: Exception) {
+            Log.e("AppUpdateManager", "Certificate check error", e)
+            false
+        }
+    }
+
+    private fun getPackageSignatures(installedInfo: Boolean, apkFile: File?): Array<Signature> {
+        val pm = context.packageManager
+        return if (installedInfo) {
+            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            info.signingInfo?.apkContentsSigners ?: emptyArray()
+        } else if (apkFile != null) {
+            val info = pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+            info?.signingInfo?.apkContentsSigners ?: emptyArray()
+        } else {
+            emptyArray()
+        }
+    }
+
+    private fun sha256(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val hash = digest.digest(bytes)
+        return hash.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun getInstalledPackageInfo(): PackageInfo {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.PackageInfoFlags.of(0L),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0)
         }
     }
 
