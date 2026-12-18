@@ -309,11 +309,11 @@ fun ReadingDayItem(
                         style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
                     )
                 } else {
-                    readings.forEach { item ->
-                        val bookName = strings.bookNames[item.bookId] ?: item.bookName
-                        val chapters = Localization.localizeDigits(item.chaptersStr, strings.locale)
+                    readings.forEach { (_, bookId, bookName, chaptersStr) ->
+                        val displayBookName = strings.bookNames[bookId] ?: bookName
+                        val chapters = Localization.localizeDigits(chaptersStr, strings.locale)
                         AutoResizingText(
-                            text = "$bookName $chapters",
+                            text = "$displayBookName $chapters",
                             fontSize = AdaptiveDimens.smallFontSize,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface,
