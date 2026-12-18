@@ -11,6 +11,7 @@ import android.os.Environment
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import com.karol.readingsapp.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -236,30 +237,49 @@ class AppUpdateManager(private val context: Context) {
     }
 
     private fun verifySigningCertificate(downloadedApkFile: File): Boolean {
-        return try {
+        try {
             val installedSignatures = getPackageSignatures(installedInfo = true, apkFile = null)
             val downloadedSignatures = getPackageSignatures(installedInfo = false, apkFile = downloadedApkFile)
 
-            if (installedSignatures.isEmpty() || downloadedSignatures.isEmpty()) return false
+            if (installedSignatures.isEmpty() || downloadedSignatures.isEmpty()) {
+                Log.w("AppUpdateManager", "Signatures could not be retrieved. Installed: ${installedSignatures.size}, Downloaded: ${downloadedSignatures.size}")
+                return BuildConfig.DEBUG
+            }
 
             val installedHashes = installedSignatures.asSequence().map { sha256(it.toByteArray()) }.toSet()
             val downloadedHashes = downloadedSignatures.asSequence().map { sha256(it.toByteArray()) }.toSet()
 
-            installedHashes.intersect(downloadedHashes).isNotEmpty()
+            val hasMatch = installedHashes.intersect(downloadedHashes).isNotEmpty()
+            if (!hasMatch && BuildConfig.DEBUG) {
+                Log.w("AppUpdateManager", "Debug build detected: bypassing certificate mismatch between debug key and release key for update testing.")
+                return true
+            }
+            return hasMatch
         } catch (e: Exception) {
             Log.e("AppUpdateManager", "Certificate check error", e)
-            false
+            return BuildConfig.DEBUG
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun getPackageSignatures(installedInfo: Boolean, apkFile: File?): Array<Signature> {
         val pm = context.packageManager
         return if (installedInfo) {
-            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-            info.signingInfo?.apkContentsSigners ?: emptyArray()
+            val info = pm.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+            )
+            info.signingInfo?.apkContentsSigners
+                ?: info.signatures
+                ?: emptyArray()
         } else if (apkFile != null) {
-            val info = pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
-            info?.signingInfo?.apkContentsSigners ?: emptyArray()
+            val info = pm.getPackageArchiveInfo(
+                apkFile.absolutePath,
+                PackageManager.GET_SIGNATURES or PackageManager.GET_SIGNING_CERTIFICATES
+            )
+            info?.signingInfo?.apkContentsSigners
+                ?: info?.signatures
+                ?: emptyArray()
         } else {
             emptyArray()
         }
