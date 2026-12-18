@@ -44,6 +44,7 @@ import androidx.navigation.navArgument
 import androidx.compose.animation.*
 import com.karol.readingsapp.core.theme.*
 import com.karol.readingsapp.core.ui.components.AppUpdateBubble
+import com.karol.readingsapp.core.ui.components.AppUpToDateBubble
 import com.karol.readingsapp.core.ui.components.DownloadProgressOverlay
 import com.karol.readingsapp.feature.shared.ui.AppUpdateStatus
 import com.karol.readingsapp.feature.about.ui.AboutScreen
@@ -214,9 +215,10 @@ class MainActivity : ComponentActivity() {
                                     composable("home") {
                                         HomeScreen(
                                             viewModel = viewModel,
-                                            onReadingClick = { (bookId, chapter, verseId, readingType) ->
+                                            onReadingClick = { reading ->
+                                                val typePath = reading.readingType.ifEmpty { "null" }
                                                 navController.navigate(
-                                                    "reader/$bookId/$chapter/$verseId/$readingType",
+                                                    "reader/${reading.bookId}/${reading.chapter}/${reading.verseId}/$typePath",
                                                 )
                                             },
                                             onCalendarClick = {
@@ -372,26 +374,44 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
 
+                                LaunchedEffect(updateStatus) {
+                                    if (updateStatus is AppUpdateStatus.UpToDate) {
+                                        delay(2000.milliseconds)
+                                        viewModel.clearUpdateStatus()
+                                    }
+                                }
+
                                 AnimatedVisibility(
-                                    visible = updateStatus is AppUpdateStatus.NewVersionAvailable,
+                                    visible = (updateStatus is AppUpdateStatus.NewVersionAvailable) || (updateStatus is AppUpdateStatus.UpToDate),
                                     enter = slideInVertically { -it } + fadeIn(),
                                     exit = slideOutVertically { -it } + fadeOut(),
                                     modifier = Modifier
                                         .align(Alignment.TopCenter)
                                         .statusBarsPadding(),
                                 ) {
-                                    (updateStatus as? AppUpdateStatus.NewVersionAvailable)?.let { (version, downloadUrl) ->
-                                        AppUpdateBubble(
-                                            version = version,
-                                            strings = strings,
-                                            onDownloadClick = {
-                                                viewModel.downloadAndInstallUpdate(downloadUrl)
-                                                viewModel.clearUpdateStatus()
-                                            },
-                                            onDismissClick = {
-                                                viewModel.clearUpdateStatus()
-                                            },
-                                        )
+                                    when (val status = updateStatus) {
+                                        is AppUpdateStatus.NewVersionAvailable -> {
+                                            AppUpdateBubble(
+                                                version = status.version,
+                                                strings = strings,
+                                                onDownloadClick = {
+                                                    viewModel.downloadAndInstallUpdate(status.downloadUrl)
+                                                    viewModel.clearUpdateStatus()
+                                                },
+                                                onDismissClick = {
+                                                    viewModel.clearUpdateStatus()
+                                                },
+                                            )
+                                        }
+                                        is AppUpdateStatus.UpToDate -> {
+                                            AppUpToDateBubble(
+                                                strings = strings,
+                                                onDismissClick = {
+                                                    viewModel.clearUpdateStatus()
+                                                },
+                                            )
+                                        }
+                                        else -> {}
                                     }
                                 }
                             }

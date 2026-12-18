@@ -72,8 +72,7 @@ fun SettingsScreen(
             }
 
             is AppUpdateStatus.UpToDate -> {
-                snackbarHostState.showSnackbar("App is up to date.")
-                viewModel.clearUpdateStatus()
+                // Handled globally via top message bubble
             }
 
             is AppUpdateStatus.Error -> {
