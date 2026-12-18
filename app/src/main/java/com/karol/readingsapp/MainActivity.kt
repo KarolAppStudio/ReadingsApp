@@ -374,6 +374,20 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
 
+                                val showUpdateSuccessDialog by viewModel.showUpdateSuccessDialog.collectAsState()
+                                if (showUpdateSuccessDialog) {
+                                    AlertDialog(
+                                        onDismissRequest = { viewModel.dismissUpdateSuccessDialog() },
+                                        title = { Text(text = strings.updateApplication) },
+                                        text = { Text(text = "Update successful!") },
+                                        confirmButton = {
+                                            TextButton(onClick = { viewModel.dismissUpdateSuccessDialog() }) {
+                                                Text(text = "OK")
+                                            }
+                                        },
+                                    )
+                                }
+
                                 LaunchedEffect(updateStatus) {
                                     if (updateStatus is AppUpdateStatus.UpToDate) {
                                         delay(2000.milliseconds)

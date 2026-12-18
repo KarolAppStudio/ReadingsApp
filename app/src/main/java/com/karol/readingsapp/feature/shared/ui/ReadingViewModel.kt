@@ -135,11 +135,22 @@ class ReadingViewModel(
     private val _showDownloadOverlay = MutableStateFlow(value = false)
     val showDownloadOverlay = _showDownloadOverlay.asStateFlow()
 
+    private val _showUpdateSuccessDialog = MutableStateFlow(false)
+    val showUpdateSuccessDialog: StateFlow<Boolean> = _showUpdateSuccessDialog.asStateFlow()
+
+    fun dismissUpdateSuccessDialog() {
+        _showUpdateSuccessDialog.value = false
+    }
+
     private val checkedTTSLanguages = mutableSetOf<String>()
 
     init {
         if (prefs.getBoolean("is_first_run", true)) {
             handleFirstRun()
+        }
+
+        if (updateManager.hasCompletedUpdate()) {
+            _showUpdateSuccessDialog.value = true
         }
 
         // Initial DB switch

@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Environment
 import android.util.Log
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.karol.readingsapp.BuildConfig
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class AppUpdateManager(private val context: Context) {
 
-    private val tagReleaseUrl = "https://api.github.com/repos/KarolAppStudio/ReadingsApp/releases/tags/ReadingsApp"
+    private val webTagReleaseUrl = "https://github.com/KarolAppStudio/ReadingsApp/releases/tag/ReadingsApp"
     private val latestReleaseUrl = "https://api.github.com/repos/KarolAppStudio/ReadingsApp/releases/latest"
     private val directReleaseDownloadUrl = "https://github.com/KarolAppStudio/ReadingsApp/releases/download/ReadingsApp/ReadingsApp.apk"
     private val allowedHosts = setOf("github.com", "api.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com")
@@ -38,9 +39,44 @@ class AppUpdateManager(private val context: Context) {
         data class Error(val message: String) : UpdateResult()
     }
 
-    suspend fun checkForUpdates(): UpdateResult = withContext(Dispatchers.IO) {
+    private fun getApiUrl(urlStr: String): String {
+        return if (urlStr.contains("/releases/tag/")) {
+            urlStr.replace("github.com/", "api.github.com/repos/")
+                .replace("/releases/tag/", "/releases/tags/")
+        } else {
+            urlStr
+        }
+    }
+
+    fun hasCompletedUpdate(): Boolean {
+        return try {
+            val prefs = context.getSharedPreferences("app_update_prefs", Context.MODE_PRIVATE)
+            val lastVersionCode = prefs.getLong("last_installed_version_code", -1L)
+            val currentVersionCode = getInstalledPackageInfo().longVersionCode
+
+            if (lastVersionCode == -1L) {
+                prefs.edit { putLong("last_installed_version_code", currentVersionCode) }
+                return false
+            }
+
+            if (currentVersionCode > lastVersionCode) {
+                prefs.edit { putLong("last_installed_version_code", currentVersionCode) }
+                return true
+            }
+
+            false
+        } catch (e: Exception) {
+            Log.e("AppUpdateManager", "Failed to check completed update", e)
+            false
+        }
+    }
+
+    suspend fun checkForUpdates(customUrl: String? = null): UpdateResult = withContext(Dispatchers.IO) {
         try {
-            val primaryUrl = URL(tagReleaseUrl)
+            val targetReleaseUrl = customUrl ?: webTagReleaseUrl
+            val apiReleaseUrl = getApiUrl(targetReleaseUrl)
+
+            val primaryUrl = URL(apiReleaseUrl)
             var connection = primaryUrl.openConnection() as HttpURLConnection
             connection.requestMethod = "GET"
             connection.connectTimeout = 15000
