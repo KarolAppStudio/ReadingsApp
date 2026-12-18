@@ -3,6 +3,7 @@ package com.karol.readingsapp.feature.bible.data
 import android.content.Context
 import android.util.Log
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,6 +46,7 @@ class BibleDatabaseProvider(private val context: Context) {
                     "bible_$upperCode.db",
                 )
                     .createFromFile(dbFile)
+                    .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
 

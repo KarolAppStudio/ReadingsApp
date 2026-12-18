@@ -26,6 +26,7 @@ class AppUpdateManager(private val context: Context) {
 
     private val tagReleaseUrl = "https://api.github.com/repos/KarolAppStudio/ReadingsApp/releases/tags/ReadingsApp"
     private val latestReleaseUrl = "https://api.github.com/repos/KarolAppStudio/ReadingsApp/releases/latest"
+    private val directReleaseDownloadUrl = "https://github.com/KarolAppStudio/ReadingsApp/releases/download/ReadingsApp/ReadingsApp.apk"
     private val allowedHosts = setOf("github.com", "api.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com")
     private val maxApkSizeBytes = 150 * 1024 * 1024L // 150 MB
 
@@ -41,6 +42,8 @@ class AppUpdateManager(private val context: Context) {
             val primaryUrl = URL(tagReleaseUrl)
             var connection = primaryUrl.openConnection() as HttpURLConnection
             connection.requestMethod = "GET"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
             connection.setRequestProperty("Accept", "application/vnd.github.v3+json")
             connection.setRequestProperty("User-Agent", "ReadingsApp")
 
@@ -48,6 +51,8 @@ class AppUpdateManager(private val context: Context) {
                 val fallbackUrl = URL(latestReleaseUrl)
                 connection = fallbackUrl.openConnection() as HttpURLConnection
                 connection.requestMethod = "GET"
+                connection.connectTimeout = 15000
+                connection.readTimeout = 15000
                 connection.setRequestProperty("Accept", "application/vnd.github.v3+json")
                 connection.setRequestProperty("User-Agent", "ReadingsApp")
             }
@@ -77,8 +82,9 @@ class AppUpdateManager(private val context: Context) {
                     }
                 }
 
-                if ((downloadUrl != null) && isHostAllowed(downloadUrl) && isNewerThanCurrent(tagName, publishedAt)) {
-                    UpdateResult.NewUpdateAvailable(tagName, downloadUrl, publishedAt)
+                val targetUrl = downloadUrl ?: directReleaseDownloadUrl
+                if (isHostAllowed(targetUrl) && isNewerThanCurrent(tagName, publishedAt)) {
+                    UpdateResult.NewUpdateAvailable(tagName, targetUrl, publishedAt)
                 } else {
                     UpdateResult.NoUpdateAvailable
                 }

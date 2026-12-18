@@ -42,6 +42,7 @@ data class TranslationEntity(@PrimaryKey val code: String, val language: String,
     indices = [
         Index(value = ["book_id", "chapter"]),
         Index(value = ["translation_code", "book_id", "chapter"]),
+        Index(value = ["translation_code", "book_id", "chapter", "verse"]),
     ],
 )
 data class Verse(
