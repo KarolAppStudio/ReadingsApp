@@ -196,14 +196,14 @@ class AppUpdateManager(private val context: Context) {
         }
         if (!externalDir.exists()) externalDir.mkdirs()
 
-        val destination = File(externalDir, "readings_app_update.apk")
+        val destination = File(externalDir, "ReadingsApp.apk")
         if (destination.exists()) destination.delete()
 
         val request = DownloadManager.Request(downloadUrl.toUri())
             .setTitle("Readings App Update")
             .setDescription("Downloading latest version...")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "readings_app_update.apk")
+            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "ReadingsApp.apk")
 
         val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val downloadId = downloadManager.enqueue(request)
