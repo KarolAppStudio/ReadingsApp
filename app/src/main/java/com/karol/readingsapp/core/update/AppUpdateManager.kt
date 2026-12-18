@@ -82,19 +82,21 @@ class AppUpdateManager(private val context: Context) {
             connection.connectTimeout = 15000
             connection.readTimeout = 15000
             connection.setRequestProperty("Accept", "application/vnd.github.v3+json")
-            connection.setRequestProperty("User-Agent", "ReadingsApp")
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) ReadingsApp")
 
-            if (connection.responseCode == HttpURLConnection.HTTP_NOT_FOUND) {
+            var responseCode = connection.responseCode
+            if (responseCode == HttpURLConnection.HTTP_NOT_FOUND || responseCode == HttpURLConnection.HTTP_FORBIDDEN) {
                 val fallbackUrl = URL(latestReleaseUrl)
                 connection = fallbackUrl.openConnection() as HttpURLConnection
                 connection.requestMethod = "GET"
                 connection.connectTimeout = 15000
                 connection.readTimeout = 15000
                 connection.setRequestProperty("Accept", "application/vnd.github.v3+json")
-                connection.setRequestProperty("User-Agent", "ReadingsApp")
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) ReadingsApp")
+                responseCode = connection.responseCode
             }
 
-            if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+            if (responseCode == HttpURLConnection.HTTP_OK) {
                 val jsonString = connection.inputStream.bufferedReader().use { it.readText() }
                 val jsonObject = JSONObject(jsonString)
                 val tagName = jsonObject.optString("tag_name", "ReadingsApp")
@@ -125,8 +127,10 @@ class AppUpdateManager(private val context: Context) {
                 } else {
                     UpdateResult.NoUpdateAvailable
                 }
+            } else if (responseCode == HttpURLConnection.HTTP_FORBIDDEN || responseCode == HttpURLConnection.HTTP_NOT_FOUND) {
+                UpdateResult.NoUpdateAvailable
             } else {
-                UpdateResult.Error("Failed to check for updates: ${connection.responseCode}")
+                UpdateResult.Error("Failed to check for updates: $responseCode")
             }
         } catch (e: Exception) {
             Log.e("AppUpdateManager", "Update check failed", e)
