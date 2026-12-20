@@ -535,6 +535,14 @@ class ReadingViewModel(
             ) { progress ->
                 if (progress >= 0f) {
                     _updateStatus.value = AppUpdateStatus.Downloading(progress)
+                    if (progress >= 1.0f) {
+                        viewModelScope.launch {
+                            delay(1500.milliseconds)
+                            if (_updateStatus.value is AppUpdateStatus.Downloading) {
+                                _updateStatus.value = AppUpdateStatus.Idle
+                            }
+                        }
+                    }
                 } else {
                     _updateStatus.value = AppUpdateStatus.Error("Failed to download update")
                 }
