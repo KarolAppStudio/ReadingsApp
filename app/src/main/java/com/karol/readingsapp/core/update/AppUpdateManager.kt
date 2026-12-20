@@ -1,6 +1,5 @@
 package com.karol.readingsapp.core.update
 
-import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -11,10 +10,8 @@ import android.os.Environment
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
-import androidx.core.net.toUri
 import com.karol.readingsapp.BuildConfig
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -22,7 +19,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.time.Instant
-import kotlin.time.Duration.Companion.milliseconds
 
 class AppUpdateManager(private val context: Context) {
 
@@ -194,54 +190,56 @@ class AppUpdateManager(private val context: Context) {
         }
 
         val externalDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-        if (externalDir == null) {
-            onProgress(-1.0f)
-            return@withContext
-        }
+            ?: context.filesDir
         if (!externalDir.exists()) externalDir.mkdirs()
 
         val destination = File(externalDir, "ReadingsApp.apk")
         if (destination.exists()) destination.delete()
 
-        val request = DownloadManager.Request(downloadUrl.toUri())
-            .setTitle("Readings App Update")
-            .setDescription("Downloading latest version...")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "ReadingsApp.apk")
+        try {
+            val url = URL(downloadUrl)
+            val connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 30000
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) ReadingsApp")
+            connection.connect()
 
-        val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val downloadId = downloadManager.enqueue(request)
-        val query = DownloadManager.Query().setFilterById(downloadId)
-
-        while (true) {
-            val cursor = downloadManager.query(query)
-            if ((cursor != null) && cursor.moveToFirst()) {
-                val bytesDownloadedIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                val bytesTotalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
-
-                val bytesDownloaded = if (bytesDownloadedIdx >= 0) cursor.getInt(bytesDownloadedIdx) else 0
-                val bytesTotal = if (bytesTotalIdx >= 0) cursor.getInt(bytesTotalIdx) else 0
-                val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else 0
-
-                if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                    onProgress(1.0f)
-                    cursor.close()
-                    verifyAndInstall(destination, onProgress)
-                    break
-                } else if (status == DownloadManager.STATUS_FAILED) {
-                    onProgress(-1.0f)
-                    cursor.close()
-                    break
-                }
-
-                if (bytesTotal > 0) {
-                    val progress = bytesDownloaded.toFloat() / bytesTotal.toFloat()
-                    onProgress(progress)
-                }
-                cursor.close()
+            val responseCode = connection.responseCode
+            if (responseCode != HttpURLConnection.HTTP_OK) {
+                onProgress(-1.0f)
+                return@withContext
             }
-            delay(200.milliseconds)
+
+            val fileLength = connection.contentLength.toLong()
+            val inputStream = connection.inputStream
+            val outputStream = destination.outputStream()
+
+            val data = ByteArray(8192)
+            var total: Long = 0
+            var count: Int
+
+            while (true) {
+                count = inputStream.read(data)
+                if (count == -1) break
+                total += count.toLong()
+                outputStream.write(data, 0, count)
+                if (fileLength > 0) {
+                    val progress = total.toFloat() / fileLength.toFloat()
+                    onProgress(progress.coerceIn(0f, 0.99f))
+                }
+            }
+
+            outputStream.flush()
+            outputStream.close()
+            inputStream.close()
+
+            onProgress(1.0f)
+            verifyAndInstall(destination, onProgress)
+        } catch (e: Exception) {
+            Log.e("AppUpdateManager", "Direct download failed", e)
+            if (destination.exists()) destination.delete()
+            onProgress(-1.0f)
         }
     }
 
