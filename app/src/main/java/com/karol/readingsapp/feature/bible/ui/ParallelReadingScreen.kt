@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.karol.readingsapp.core.i18n.Localization
 import com.karol.readingsapp.core.i18n.LocalizedStrings
-import com.karol.readingsapp.core.theme.AdaptiveDimens
+import com.karol.readingsapp.core.theme.*
 import com.karol.readingsapp.core.ui.components.AutoResizingText
 import com.karol.readingsapp.core.ui.components.SelectionButton
 import com.karol.readingsapp.core.ui.components.TranslationSelector
@@ -69,6 +69,13 @@ fun ParallelReadingScreen(bookId: Int, chapter: Int, viewModel: ReadingViewModel
     val strings2 = getStrings(selectedCode2, translations)
     val numberFormatter2 = remember(strings2.locale) { NumberFormat.getIntegerInstance(strings2.locale) }
     val bookName2 = strings2.bookNames[bookId2] ?: "Book $bookId2"
+
+    val language1 = remember(selectedCode1, translations) {
+        translations.find { it.code == selectedCode1 }?.language ?: "English"
+    }
+    val language2 = remember(selectedCode2, translations) {
+        translations.find { it.code == selectedCode2 }?.language ?: "English"
+    }
 
     // Effects
     LaunchedEffect(bookId1) { chapterCount1 = viewModel.getChapterCount(bookId1) }
@@ -174,9 +181,9 @@ fun ParallelReadingScreen(bookId: Int, chapter: Int, viewModel: ReadingViewModel
 
                 // Content Area
                 if (isSyncEnabled) {
-                    SyncedVersesList(listState1, verses1, verses2, numberFormatter1, numberFormatter2)
+                    SyncedVersesList(listState1, verses1, verses2, numberFormatter1, numberFormatter2, language1, language2)
                 } else {
-                    IndependentVersesList(listState1, listState2, verses1, verses2, numberFormatter1, numberFormatter2)
+                    IndependentVersesList(listState1, listState2, verses1, verses2, numberFormatter1, numberFormatter2, language1, language2)
                 }
             }
         }
@@ -260,13 +267,15 @@ private fun SyncedVersesList(
     verses2: List<TargetReadingDetails>,
     formatter1: NumberFormat,
     formatter2: NumberFormat,
+    language1: String,
+    language2: String,
 ) {
     val maxVerses = maxOf(verses1.size, verses2.size)
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
         items(maxVerses) { index ->
             Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max)) {
                 Box(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                    verses1.getOrNull(index)?.let { VerseItem(it, formatter1) }
+                    verses1.getOrNull(index)?.let { VerseItem(it, formatter1, language1) }
                 }
                 VerticalDivider(
                     modifier = Modifier.fillMaxHeight(),
@@ -274,7 +283,7 @@ private fun SyncedVersesList(
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                 )
                 Box(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                    verses2.getOrNull(index)?.let { VerseItem(it, formatter2) }
+                    verses2.getOrNull(index)?.let { VerseItem(it, formatter2, language2) }
                 }
             }
         }
@@ -289,17 +298,19 @@ private fun IndependentVersesList(
     verses2: List<TargetReadingDetails>,
     formatter1: NumberFormat,
     formatter2: NumberFormat,
+    language1: String,
+    language2: String,
 ) {
     Row(modifier = Modifier.fillMaxSize()) {
         LazyColumn(state = listState1, modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 4.dp)) {
-            items(verses1) { VerseItem(it, formatter1) }
+            items(verses1) { VerseItem(it, formatter1, language1) }
         }
         VerticalDivider(
             thickness = 1.dp,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
         )
         LazyColumn(state = listState2, modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 4.dp)) {
-            items(verses2) { VerseItem(it, formatter2) }
+            items(verses2) { VerseItem(it, formatter2, language2) }
         }
     }
 }
@@ -365,8 +376,11 @@ private fun ResetButton(contentDescription: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun VerseItem(verse: TargetReadingDetails, numberFormatter: NumberFormat) {
-    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+fun VerseItem(verse: TargetReadingDetails, numberFormatter: NumberFormat, language: String = "English") {
+    Column(
+        modifier = Modifier
+            .padding(vertical = 4.dp, horizontal = getIndicHorizontalPadding(language)),
+    ) {
         Text(
             text = numberFormatter.format(verse.verseId),
             fontSize = AdaptiveDimens.smallFontSize * 0.8f,
@@ -375,9 +389,9 @@ fun VerseItem(verse: TargetReadingDetails, numberFormatter: NumberFormat) {
         )
         Text(
             text = verse.text,
-            fontSize = AdaptiveDimens.bodyFontSize,
+            fontSize = AdaptiveDimens.bodyFontSize * isComplexIndicScript(language),
             color = MaterialTheme.colorScheme.primary,
-            lineHeight = AdaptiveDimens.bodyFontSize * 1.4f,
+            lineHeight = getIndicLineHeight(AdaptiveDimens.bodyFontSize * isComplexIndicScript(language), language),
         )
     }
 }

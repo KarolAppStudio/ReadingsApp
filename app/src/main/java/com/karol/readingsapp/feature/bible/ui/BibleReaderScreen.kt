@@ -27,7 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.karol.readingsapp.core.i18n.LocalizedStrings
-import com.karol.readingsapp.core.theme.AdaptiveDimens
+import com.karol.readingsapp.core.theme.*
 import com.karol.readingsapp.core.ui.components.AutoResizingText
 import com.karol.readingsapp.core.ui.components.SelectionButton
 import com.karol.readingsapp.feature.bible.data.BookEntity
@@ -643,7 +643,7 @@ fun ChapterPage(
                                 },
                                 shape = RoundedCornerShape(8.dp),
                             )
-                            .padding(vertical = 4.dp, horizontal = 8.dp),
+                            .padding(vertical = 4.dp, horizontal = getIndicHorizontalPadding(currentLang)),
                     ) {
                         Text(
                             text = numberFormatter.format(vId),
@@ -654,9 +654,9 @@ fun ChapterPage(
                         )
                         Text(
                             text = text,
-                            fontSize = AdaptiveDimens.bodyFontSize,
+                            fontSize = AdaptiveDimens.bodyFontSize * isComplexIndicScript(currentLang),
                             color = MaterialTheme.colorScheme.onBackground,
-                            lineHeight = AdaptiveDimens.bodyFontSize * 1.5f,
+                            lineHeight = getIndicLineHeight(AdaptiveDimens.bodyFontSize * isComplexIndicScript(currentLang), currentLang),
                             modifier = Modifier.weight(1f),
                         )
                     }

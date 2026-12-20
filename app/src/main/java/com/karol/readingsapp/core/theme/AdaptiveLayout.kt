@@ -145,3 +145,37 @@ object AdaptiveDimens {
             else -> 1080.dp * resolutionScale
         }
 }
+
+fun isComplexIndicScript(language: String): Float {
+    val lang = language.lowercase()
+    return if (lang.contains("malayalam") || lang.contains("telugu") || lang.contains("tamil") ||
+               lang.contains("kannada") || lang.contains("bengali") || lang.contains("hindi") ||
+               lang == "mal" || lang == "tel" || lang == "tam" || lang == "kan" || lang == "ban" || lang == "hin") {
+        0.94f // Dynamic scaling factor for languages with longer character counts and dense matras
+    } else {
+        1.0f
+    }
+}
+
+fun getIndicLineHeight(baseFontSize: TextUnit, language: String): TextUnit {
+    val lang = language.lowercase()
+    val multiplier = if (lang.contains("malayalam") || lang.contains("telugu") || lang.contains("tamil") ||
+                         lang.contains("kannada") || lang.contains("bengali") || lang.contains("hindi") ||
+                         lang == "mal" || lang == "tel" || lang == "tam" || lang == "kan" || lang == "ban" || lang == "hin") {
+        1.75f // Generous vertical line spacing to accommodate matras and diacritics without clipping
+    } else {
+        1.5f
+    }
+    return baseFontSize * multiplier
+}
+
+fun getIndicHorizontalPadding(language: String): Dp {
+    val lang = language.lowercase()
+    return if (lang.contains("malayalam") || lang.contains("telugu") || lang.contains("tamil") ||
+               lang.contains("kannada") || lang.contains("bengali") || lang.contains("hindi") ||
+               lang == "mal" || lang == "tel" || lang == "tam" || lang == "kan" || lang == "ban" || lang == "hin") {
+        12.dp // Safe horizontal padding for complex script diacritics
+    } else {
+        8.dp
+    }
+}
